@@ -1,5 +1,5 @@
 // New messages keep their world clock separately from the real timestamp.
-// Existing messages and memories are never backfilled.
+// Historical changes require an explicit selection in the role clock dialog.
 (function () {
   'use strict';
   const sessionStart = Date.now();
@@ -11,8 +11,11 @@
     timelineId: 'main', timelineName: '默认时间线', includeOtherEvents: true, shareFacts: true });
   const copy = value => JSON.parse(JSON.stringify(value));
   const finite = value => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value));
+  const formatters = new Map();
+  const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   function zone(value) {
-    const name = value || Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const name = value || deviceZone;
+    if (formatters.has(name) || name===deviceZone) return name;
     try { new Intl.DateTimeFormat('en', { timeZone: name }).format(); return name; }
     catch (_) { throw new Error('请输入有效的时区，例如 Asia/Shanghai 或 UTC'); }
   }
@@ -20,7 +23,7 @@
     const result = { ...defaults, ...value };
     for (const key of ['linked', 'includeOtherEvents', 'shareFacts']) result[key] = result[key] !== false;
     for (const [key, allowed] of Object.entries({ relativeBasis: ['world', 'real'], explicitPriority: ['text', 'world'],
-      undated: ['message', 'unknown'], decayBasis: ['world', 'real', 'off'], clockMode: ['global', 'independent'] })) {
+      undated: ['message', 'unknown'], decayBasis: ['world', 'real', 'off'], clockMode: ['global', 'independent', 'real'] })) {
       if (!allowed.includes(result[key])) result[key] = defaults[key];
     }
     result.halfLifeDays = finite(result.halfLifeDays) && Number(result.halfLifeDays) > 0 ? Number(result.halfLifeDays) : 30;
@@ -53,8 +56,10 @@
       'includeOtherEvents', 'shareFacts'].filter(key => own?.[key] !== undefined).map(key => [key, own[key]])) });
   }
   function parts(time, timeZone) {
-    const fields = new Intl.DateTimeFormat('en-CA', { timeZone: zone(timeZone), year: 'numeric', month: '2-digit', day: '2-digit',
-      hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(time));
+    const name = zone(timeZone);
+    if (!formatters.has(name)) formatters.set(name,new Intl.DateTimeFormat('en-CA', { timeZone: name, year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }));
+    const fields = formatters.get(name).formatToParts(new Date(time));
     return Object.fromEntries(fields.filter(field => field.type !== 'literal').map(field => [field.type, Number(field.value)]));
   }
   function localDate(time, timeZone) {
@@ -125,6 +130,7 @@
   function clock(chat, real = Date.now()) {
     const settings = config(chat);
     const own = settings.clock;
+    if (settings.clockMode === 'real') return { time:real,timeZone:zone(),enabled:false,paused:false,rate:1 };
     if (settings.clockMode === 'independent' && own && finite(own.anchorTime) && finite(own.anchorReal)) {
       const rate = finite(own.rate) && Number(own.rate) >= 0 ? Number(own.rate) : 1;
       return { time: Number(own.anchorTime) + (own.paused ? 0 : (real - Number(own.anchorReal)) * rate),
@@ -149,6 +155,7 @@
     const world = clock(chat, real);
     message.memoryClock = { realTime: real, worldTime: world.time, timeZone: world.timeZone,
       timeSource: settings.linked && world.enabled ? 'world' : 'real', linked: settings.linked,
+      ...(world.enabled && settings.clockMode === 'independent' && !settings.linked ? {displayWorld:true} : {}),
       timelineId: settings.timelineId, timelineName: settings.timelineName,
       policy: { relativeBasis: settings.relativeBasis, explicitPriority: settings.explicitPriority, undated: settings.undated } };
     return true;

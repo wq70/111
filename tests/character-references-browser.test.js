@@ -31,7 +31,9 @@ test('浏览器：USER、CHAR 和合照只向所选生图服务发送对应的�
     const requests = [];
     const photos = new Map();
     const chat = {id: 'chat', settings: {}, history: []};
-    const state = {activeChatId: 'chat', chats: {chat}};
+    const other = {id: 'other', settings: {}, history: []};
+    const state = {activeChatId: 'chat', chats: {chat, other}};
+    let storedHistory;
     const db = {
       imageReferences: {
         get: async key => photos.get(key.join(':')),
@@ -43,7 +45,15 @@ test('浏览器：USER、CHAR 和合照只向所选生图服务发送对应的�
           check(id === chat.id && history.length === 1, '发到错误的聊天');
           return 1;
         },
-        put: async () => {}
+        put: async () => {},
+        where: key => ({
+          equals: id => ({
+            modify: async change => {
+              check(key === 'id' && id === chat.id, '已读状态写入了别的聊天');
+              change({history: storedHistory});
+            }
+          })
+        })
       }
     };
     const getRandomValue = value => value;
@@ -126,12 +136,59 @@ test('浏览器：USER、CHAR 和合照只向所选生图服务发送对应的�
         error => check(error.message.includes('地址'), '未明确提示地址变化')
       );
       check(requests.length === 5, '不兼容的请求到达了服务商');
+
+      localStorage.setItem('openai-image-enabled', 'true');
+      check(api.chatPhotoProvider() === 'openaiimag', '后台未沿用单聊生图服务');
+      for (const role of ['char', 'user']) {
+        const result = await api.generateAssistantPhoto(chat, role, api.chatPhotoProvider(), '单人照片');
+        check(result.image?.imageReference.mode === role, '自动生图未保存人物');
+        check(requests.at(-1).options.body.getAll('image[]').map(file => file.name).join() === role + '.jpg',
+          '角色自动发图使用了错误的参考图');
+      }
+      const beforeFallback = requests.length;
+      check(!await api.generateAssistantPhoto({...chat, isGroup: true}, 'user', 'openaiimag', '群聊'),
+        '群聊发出了单聊参考图');
+      check(!await api.generateAssistantPhoto(chat, 'both', 'openaiimag', '合照'),
+        '自动发合照使用了参考图');
+      const unsupported = await api.generateAssistantPhoto(chat, 'user', 'ai_image', '不支持');
+      check(unsupported.failure.reason === 'unsupported', '未区分服务不支持');
+      photos.delete('chat:user');
+      const missing = await api.generateAssistantPhoto(chat, 'user', 'openaiimag', '未上传');
+      check(missing.failure.reason === 'missing', '未区分缺少参考图');
+      check(requests.length === beforeFallback, '回退前向错误的服务发送了参考图');
+      const successfulFetch = window.fetch;
+      window.fetch = async () => new Response('失败', {status: 503});
+      const failed = await api.generateAssistantPhoto(chat, 'char', 'openaiimag', '生图服务请求失败');
+      window.fetch = successfulFetch;
+      check(failed.failure.reason === 'failed', '未区分生成失败');
+
+      for (const {failure} of [missing, unsupported, failed]) {
+        chat.history.push({role: 'assistant', timestamp: chat.history.at(-1).timestamp + 1, imageReferenceFailure: failure});
+      }
+      storedHistory = structuredClone(chat.history);
+      const notice = get('assistant-photo-notice');
+      state.activeChatId = other.id;
+      api.showAssistantPhotoNotice(chat.id);
+      check(!notice.open, '在别的角色聊天弹出了提示');
+      state.activeChatId = chat.id;
+      api.showAssistantPhotoNotice(chat.id);
+      check(!notice.open, '在聊天列表弹出了提示');
+      get('chat-interface-screen').classList.add('active');
+      api.showAssistantPhotoNotice(chat.id);
+      const reasons = get('assistant-photo-notice-reasons').textContent;
+      check(notice.open && reasons.includes('还没上传你的参考图') && reasons.includes('不支持锁脸') &&
+        reasons.includes('未能生成可用的锁脸图片'), '未在当前聊天显示三个具体原因');
+      notice.querySelector('button').click();
+      await until(() => storedHistory.every(message => !message.imageReferenceFailure));
+      api.showAssistantPhotoNotice(chat.id);
+      check(!notice.open, '已经确认的提示又出现了');
       return 'PASS';
     })().then(result => report('/result', {method: 'POST', body: result}),
       error => report('/result', {method: 'POST', body: error.stack || String(error)}));
   `;
   const modals = read('src/html/modals-feature.html');
   const dialog = modals.match(/<dialog id="image-reference-dialog"[\s\S]*?<\/dialog>/)[0];
+  const notice = modals.match(/<dialog id="assistant-photo-notice"[\s\S]*?<\/dialog>/)[0];
   const toolbar = read('src/html/chat-interface.html');
   const button = toolbar.match(/<button id="open-image-reference-btn"[\s\S]*?<\/button>/)[0];
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'ephone-image-reference-'));
@@ -146,7 +203,8 @@ test('浏览器：USER、CHAR 和合照只向所选生图服务发送对应的�
       return;
     }
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.end(`<!doctype html><meta charset="utf-8">${button}${dialog}<script>${script.replace(/<\/script/gi, '<\\/script')}</script>`);
+    res.end(`<!doctype html><meta charset="utf-8"><section id="chat-interface-screen">${button}</section>
+      ${dialog}${notice}<script>${script.replace(/<\/script/gi, '<\\/script')}</script>`);
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const edge = spawn(browser, ['--headless', '--disable-gpu', '--no-sandbox',

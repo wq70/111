@@ -81,7 +81,7 @@ async function handleCoupleSpaceAnnivCreateRequest(data) {
     const ctx = await buildDiaryAiContext(chat);
     const existingAnnivs = data.existingAnnivs || JSON.parse(localStorage.getItem('coupleAnniv_' + data.charId) || '[]');
     const existingList = existingAnnivs.map(a => `- "${a.title}" (${a.date})`).join('\n') || '(暂无)';
-    const todayStr = getCoupleSpaceLocalDateKey();
+    const todayStr = getCoupleSpaceLocalDateKey(window.StoryTime?.now(chat));
 
     const prompt = `你是"${ctx.charName}"。你的伴侣"${ctx.myNickname}"让你创建一个纪念日。根据你们的对话和关系，想一个有意义的纪念日。
 
@@ -146,7 +146,7 @@ ${existingList}
     if (result.title && result.date) {
       // Validate date: don't allow future dates beyond 1 year, and don't allow dates before 2020
       const resultDate = new Date(result.date + 'T00:00:00');
-      const now = new Date(); now.setHours(0,0,0,0);
+      const now = window.StoryTime?.now(chat) || new Date(); now.setHours(0,0,0,0);
       const daysDiff = Math.floor((now - resultDate) / 86400000);
       const maxFutureDays = 365;
       const minDate = new Date('2020-01-01');
@@ -206,7 +206,7 @@ async function triggerAnnivDiscovery(charId) {
   if (!settings.autoEnabled) return;
 
   const ctx = await buildDiaryAiContext(chat);
-  const todayStr = getCoupleSpaceLocalDateKey();
+  const todayStr = getCoupleSpaceLocalDateKey(window.StoryTime?.now(chat));
 
   const existingAnnivs = JSON.parse(localStorage.getItem('coupleAnniv_' + charId) || '[]');
   const existingList = existingAnnivs.map(a => `- "${a.title}" (${a.date})`).join('\n') || '(暂无)';
@@ -276,7 +276,7 @@ ${existingList}
     if (result.found && result.title && result.date) {
       // Validate date: reject truly unreasonable dates (before 2020 or more than 1 year in future)
       const resultDate = new Date(result.date + 'T00:00:00');
-      const now = new Date(); now.setHours(0,0,0,0);
+      const now = window.StoryTime?.now(chat) || new Date(); now.setHours(0,0,0,0);
       const minDate = new Date('2020-01-01');
       const maxFutureDate = new Date(now.getTime() + 365 * 86400000);
       if (resultDate < minDate || resultDate > maxFutureDate) {
@@ -291,7 +291,7 @@ ${existingList}
         type: result.type || 'custom',
         reason: result.reason || '',
         author: 'char',
-        createdAt: Date.now(),
+        createdAt: +(window.StoryTime?.now(charId) || new Date()), realDates:{ createdAt:Date.now() },
         hearts: { char: true },
         comments: []
       };

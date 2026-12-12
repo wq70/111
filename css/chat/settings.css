@@ -1119,7 +1119,8 @@
                flex-shrink: 0;
            }
 /* 聊天工具栏：锁脸生图 */
-#image-reference-dialog {
+#image-reference-dialog,
+#assistant-photo-notice {
   --reference-panel: var(--secondary-bg);
   --reference-line: var(--border-color);
   --reference-outline: #ceced2;
@@ -1144,7 +1145,7 @@
   flex-direction: column;
 }
 
-body:has(#phone-screen.dark-mode) #image-reference-dialog {
+body:has(#phone-screen.dark-mode) :is(#image-reference-dialog, #assistant-photo-notice) {
   --reference-panel: #1c1c1e;
   --reference-line: #38383a;
   --reference-outline: #57575e;
@@ -1154,8 +1155,46 @@ body:has(#phone-screen.dark-mode) #image-reference-dialog {
   color-scheme: dark;
 }
 
-#image-reference-dialog::backdrop {
+#image-reference-dialog::backdrop,
+#assistant-photo-notice::backdrop {
   background: rgb(0 0 0 / 28%);
+}
+
+#assistant-photo-notice {
+  width: min(352px, calc(100% - 28px));
+  overflow: auto;
+}
+
+#assistant-photo-notice h2 {
+  margin: 0;
+  font-size: 1.125rem;
+  line-height: 1.3;
+}
+
+#assistant-photo-notice p {
+  margin: 10px 0;
+  line-height: 1.5;
+}
+
+#assistant-photo-notice-reasons {
+  white-space: pre-line;
+}
+
+#assistant-photo-notice form {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 8px;
+}
+
+#assistant-photo-notice button {
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--accent-color);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 #image-reference-form {

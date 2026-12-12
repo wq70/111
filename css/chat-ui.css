@@ -796,6 +796,34 @@
                color: #ff3b30;
            }
 
+           #chat-list-actions-modal > #custom-modal {
+               width: min(250px, calc(100% - 32px));
+               transform: none;
+           }
+
+           #chat-list-actions-modal .custom-modal-footer {
+               flex-direction: column;
+               border-top: 0;
+           }
+
+           #chat-list-actions-modal .custom-modal-footer button {
+               flex: none;
+               min-height: 44px;
+               border: 0;
+               border-radius: 0;
+               font-family: inherit;
+           }
+
+           #chat-list-actions-modal .custom-modal-footer button + button:not([hidden]) {
+               border-top: 1px solid var(--border-color);
+           }
+
+           body:has(#phone-screen.dark-mode) #chat-list-actions-modal {
+               --secondary-bg: #1c1c1e;
+               --border-color: #38383a;
+               --accent-color: #409cff;
+           }
+
            #preset-actions-modal .custom-modal-footer {
                flex-direction: column;
            }

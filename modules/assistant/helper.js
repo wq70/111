@@ -657,32 +657,30 @@ style.textContent = `
   }
 
   /* 暗黑模式适配 */
-  @media (prefers-color-scheme: dark) {
-    .helper-menu {
+  html.ephone-night .helper-menu {
       background: #2D2D2D;
       border-color: #FFB7C5;
       box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
     }
 
-    .helper-menu::after {
+  html.ephone-night .helper-menu::after {
       background: #2D2D2D;
       border-right: 2px solid #FFB7C5;
       border-bottom: 2px solid #FFB7C5;
     }
 
-    .helper-menu-item {
+  html.ephone-night .helper-menu-item {
       color: #e0e0e0;
     }
 
-    .helper-menu-item:hover {
+  html.ephone-night .helper-menu-item:hover {
       background-color: rgba(255, 183, 197, 0.15);
       color: #FFB7C5;
     }
 
-    .helper-menu-item.helper-menu-disabled .helper-menu-text {
+  html.ephone-night .helper-menu-item.helper-menu-disabled .helper-menu-text {
       color: #666;
     }
-  }
 
   /* 声明弹窗样式 */
   #declaration-modal-overlay,
@@ -824,20 +822,18 @@ style.textContent = `
   }
 
   /* 暗黑模式适配 - 声明弹窗 */
-  @media (prefers-color-scheme: dark) {
-    .declaration-modal {
+  html.ephone-night .declaration-modal {
       background: #2D2D2D;
     }
 
-    .declaration-section p,
-    .declaration-section li {
+  html.ephone-night .declaration-section p,
+  html.ephone-night .declaration-section li {
       color: #e0e0e0;
     }
 
-    .declaration-footer {
+  html.ephone-night .declaration-footer {
       border-top-color: #444;
     }
-  }
 `;
 document.head.appendChild(style);
 

@@ -36,8 +36,8 @@
     }
 
 
-    if (lastMessage && (msg.timestamp - lastMessage.timestamp > 600000)) {
-      const timestampEl = createSystemTimestampElement(msg.timestamp);
+    if (lastMessage && Math.abs((window.StoryTime?.message(msg) ?? msg.timestamp) - (window.StoryTime?.message(lastMessage) ?? lastMessage.timestamp)) > 600000) {
+      const timestampEl = createSystemTimestampElement(window.StoryTime?.message(msg) ?? msg.timestamp,chat);
       messagesContainer.insertBefore(timestampEl, typingIndicator);
     }
 

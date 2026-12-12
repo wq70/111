@@ -108,7 +108,7 @@
 
     // 4. 执行扣款和记账
     if (paymentMethod === 'balance') {
-      const success = await processTransaction(amount, 'expense', `转账给-${receiverName}`);
+      const success = await processTransaction(amount, 'expense', `转账给-${receiverName}`, chat.id);
       if (!success) return;
     } else if (paymentMethod.startsWith('kinship_')) {
       // 【修复重点】：使用 replace 提取完整 ID，而不是 split
@@ -124,6 +124,7 @@
 
         // B. 写入账单
         await db.userTransactions.add({
+          ...window.StoryTime?.transaction(chat.id),
           timestamp: Date.now(),
           type: 'expense',
           amount: amount,
@@ -194,7 +195,7 @@
     const modalOverlay = document.getElementById('custom-modal-overlay');
     modalOverlay.style.zIndex = 3002; // 比 waimai-request-modal 高
 
-    const success = await processTransaction(amount, 'expense', `为TA点外卖-${productInfo}`);
+    const success = await processTransaction(amount, 'expense', `为TA点外卖-${productInfo}`, chat.id);
 
     modalOverlay.style.zIndex = ''; // 恢复层级
 
@@ -457,7 +458,7 @@
   }
 
   function formatTransferResult(receiver, payer, status) {
-    const action = { accepted: '收下了', declined: '拒收了', refunded: '退还了' }[status];
+    const action = { accepted: '收取了', declined: '拒收了', refunded: '退还了' }[status];
     if (receiver) return `${receiver}${action}${payer ? `${payer}的` : ''}转账`;
     const result = { accepted: '已收款', declined: '已拒收', refunded: '已退还' }[status];
     return `${payer ? `${payer}的` : ''}转账${result}`;
@@ -522,7 +523,7 @@
 
         let success;
         try {
-          success = await processTransaction(cnyAmount, 'income', `收到转账-${originalMessage.senderName}`);
+          success = await processTransaction(cnyAmount, 'income', `收到转账-${originalMessage.senderName}`, chat.id);
         } catch (error) {
           originalMessage.status = previousStatus;
           throw error;

@@ -62,6 +62,7 @@ function applyCoupleSpaceGardenReward(data) {
           wallet.balance += amount;
           await db.userWallet.put(wallet);
           await db.userTransactions.add({
+            ...window.StoryTime?.transaction(data.charId),
             timestamp: Date.now(),
             type: 'income',
             amount,
@@ -626,12 +627,12 @@ async function triggerAutoGardenWater(charId, isTimer = false) {
       treeStatus: ''
     });
     gardenData.charId = charId;
-    const reward = calculateCoupleSpaceGardenReward(gardenData);
+    const reward = calculateCoupleSpaceGardenReward(gardenData,window.StoryTime?.now(charId));
     const newWater = {
-      id: 'water_auto_' + charId + '_' + getCoupleSpaceLocalDateKey(),
+      id: 'water_auto_' + charId + '_' + getCoupleSpaceLocalDateKey(window.StoryTime?.now(charId)),
       content: result.content,
       author: 'char',
-      createdAt: Date.now(),
+      createdAt: +(window.StoryTime?.now(charId) || new Date()), realDates:{ createdAt:Date.now() },
       coinsEarned: reward.amount,
       specialDate: reward.special,
       rewardTransactionId: '',

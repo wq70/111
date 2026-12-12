@@ -106,7 +106,7 @@ async function performSmartMemoryConversion(chat, allItems, selectedIndices, kee
 # 待处理的旧记忆
 ${formattedMemories}
 
-每条输出sourceMessageIds（对应消息编号）、timeBasis（explicit/unknown）。原文中的[YYMMDD]、(YYMMDD)或[YYMM][DD]才是事件日期；外层时间可能是总结写入时间，不能当作发生日期。没有依据时memoryTime为null，不猜今天。
+每条输出sourceMessageIds（对应消息编号）、timeBasis（explicit/unknown）。原文中的[YYYYMMDD]、(YYYYMMDD)、[YYYYMM][DD] 或旧版六位日期才是事件日期；外层时间可能是总结写入时间，不能当作发生日期。没有依据时memoryTime为null，不猜今天。
 
 注意：你可以将意思重复的几条记忆合并为一条更精炼的记忆。如果没有意义的内容可以直接丢弃。请直接输出JSON数组。`;
 
@@ -269,6 +269,8 @@ async function convertLongTermMemoryToVector(chatId) {
     return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
   };
   const monthTimestamp = (yearMonth) => {
+    const full = String(yearMonth || "").match(/^(\d{4})(\d{2})$/);
+    if (full) return new Date(Number(full[1]), Number(full[2])-1, 1, 12).getTime();
     const compact = String(yearMonth || '').match(/^(\d{2})(\d{2})$/);
     if (compact) return new Date(2000 + Number(compact[1]), Number(compact[2]) - 1, 1, 12).getTime();
     const match = String(yearMonth || '').match(/(\d{4})[-/.年](\d{1,2})/);
@@ -285,11 +287,11 @@ async function convertLongTermMemoryToVector(chatId) {
             type: 'longTerm',
             authorId: member.id,
             content: mem.content,
-            timestamp: mem.timestamp || Date.now(),
+            timestamp: mem.storyTime ?? mem.timestamp ?? Date.now(),
             categoryCode: 'E',
             mappedCategory: 'E',
             id: idx,
-            displayLabel: `[${formatDate(mem.timestamp)}] [长期记忆] (${member.groupNickname}) ` + mem.content
+            displayLabel: `[${formatDate(mem.storyTime ?? mem.timestamp)}] [长期记忆] (${member.groupNickname}) ` + mem.content
           });
         });
       }
@@ -301,11 +303,11 @@ async function convertLongTermMemoryToVector(chatId) {
         type: 'longTerm',
         authorId: chat.id,
         content: mem.content,
-        timestamp: mem.timestamp || Date.now(),
+        timestamp: mem.storyTime ?? mem.timestamp ?? Date.now(),
         categoryCode: 'E',
         mappedCategory: 'E',
         id: idx,
-        displayLabel: `[${formatDate(mem.timestamp)}] [长期记忆] ` + mem.content
+        displayLabel: `[${formatDate(mem.storyTime ?? mem.timestamp)}] [长期记忆] ` + mem.content
       });
     });
   }

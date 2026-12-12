@@ -603,6 +603,93 @@
 
 
 
+  const favoriteString = value => typeof value === 'string' ? value : '';
+  const favoriteText = value => escapeHTML(favoriteString(value));
+
+  function favoriteImageUrl(value) {
+    if (typeof value !== 'string' || !value.trim()) return '';
+    if (/^data:image\/[\w.+-]+[;,]/i.test(value)) return value;
+    try {
+      const url = new URL(value, document.baseURI);
+      return url.protocol === 'https:' || url.protocol === 'http:' ? value : '';
+    } catch {
+      return '';
+    }
+  }
+
+  function getFavoriteAuthor(item) {
+    const { content, favoriteAuthor } = item;
+    if (favoriteAuthor && typeof favoriteAuthor.name === 'string' && typeof favoriteAuthor.source === 'string') {
+      return { name: favoriteAuthor.name, source: favoriteAuthor.source, avatar: favoriteImageUrl(favoriteAuthor.avatar) || defaultAvatar };
+    }
+    const getChat = id => typeof id === 'string' && Object.hasOwn(state.chats, id) ? state.chats[id] : null;
+
+    if (item.type === 'chat_message') {
+      const chat = getChat(item.chatId);
+      const source = chat ? `来自与 ${chat.name} 的聊天` : '来自聊天';
+      if (content.role === 'user') {
+        const name = chat?.isGroup ? (chat.settings.myNickname || '我') : '我';
+        return { name, source, avatar: chat?.settings.myAvatar || (chat?.isGroup ? defaultMyGroupAvatar : defaultAvatar) };
+      }
+      if (chat?.isGroup) {
+        const member = window.CharacterIdentity.member(chat, content);
+        return { name: content.senderName || member?.name || '群成员', source, avatar: member?.avatar || defaultGroupMemberAvatar };
+      }
+      return { name: chat?.name || favoriteString(content.senderName) || '聊天消息', source, avatar: chat?.settings.aiAvatar || defaultAvatar };
+    }
+
+    if (item.type === 'qzone_post') {
+      const source = '来自动态';
+      if (content.authorId === 'user') return { name: state.qzoneSettings.nickname, source, avatar: state.qzoneSettings.avatar };
+      const chat = getChat(content.authorId);
+      const name = chat ? window.CharacterIdentity.display(content.authorOriginalName, content.authorId) : favoriteString(content.authorOriginalName) || '未知用户';
+      return { name, source, avatar: chat?.settings.aiAvatar || defaultAvatar };
+    }
+
+    const name = favoriteString(content.characterName) || '角色';
+    const type = { char_diary: '日记', char_browser_article: '浏览记录', char_memo: '备忘录' }[item.type];
+    return { name, source: type ? `来自 ${name} 的${type}` : '', avatar: getChat(content.characterId)?.settings.aiAvatar || defaultAvatar };
+  }
+
+  function favoriteImage(value, alt = '收藏图片') {
+    const url = favoriteImageUrl(value);
+    return url ? `<img src="${escapeHTML(url)}" class="chat-image" alt="${alt}" loading="lazy">` : '';
+  }
+
+  function renderFavoriteChatContent(card, item) {
+    const message = item.content;
+    const content = card.querySelector('.fav-card-content');
+    const imageParts = Array.isArray(message.content) ? message.content.filter(part => part?.type === 'image_url') : [];
+    const imageUrls = imageParts.length ? imageParts.map(part => part.image_url?.url) : [message.imageUrl];
+    const images = imageUrls.map(url => favoriteImage(url)).join('');
+    if (images) content.insertAdjacentHTML('beforeend', images);
+
+    if (message.type === 'voice_message' && /^data:audio\/[\w.+-]+[;,]/i.test(favoriteString(message.audioData))) {
+      const player = document.createElement('audio');
+      player.controls = true;
+      player.preload = 'none';
+      player.src = message.audioData;
+      content.appendChild(player);
+    }
+
+    if (message.type === 'video_message' && message.video?.mediaId) {
+      const player = document.createElement('video');
+      player.controls = true;
+      player.playsInline = true;
+      player.preload = 'none';
+      const poster = favoriteImageUrl(message.video.poster);
+      if (poster) player.poster = poster;
+      void window.FavoritesTransfer.videoSource(item).then(src => {
+        if (src) {
+          player.src = src;
+          content.appendChild(player);
+        } else {
+          content.append('（原视频已找不到）');
+        }
+      }).catch(error => console.error('读取收藏视频失败', error));
+    }
+  }
+
   function displayFilteredFavorites(items) {
     const listEl = document.getElementById('favorites-list');
     listEl.innerHTML = '';
@@ -619,36 +706,22 @@
       card.className = 'favorite-item-card';
       card.dataset.favid = item.id;
 
-      let headerHtml = '',
-        contentHtml = '',
-        sourceText = '',
-        footerHtml = '';
+      const author = getFavoriteAuthor(item);
+      const headerHtml = `<img src="${escapeHTML(favoriteImageUrl(author.avatar) || defaultAvatar)}" class="avatar" alt=""><div class="info"><div class="name">${favoriteText(author.name)}</div></div>`;
+      let contentHtml = '', footerHtml = '';
 
       if (item.type === 'qzone_post') {
         const post = item.content;
-        sourceText = '来自动态';
-        let authorAvatar = defaultAvatar,
-          authorNickname = '未知用户';
-
-        if (post.authorId === 'user') {
-          authorAvatar = state.qzoneSettings.avatar;
-          authorNickname = state.qzoneSettings.nickname;
-        } else if (state.chats[post.authorId]) {
-          authorAvatar = state.chats[post.authorId].settings.aiAvatar;
-          authorNickname = window.CharacterIdentity.display(post.authorOriginalName, post.authorId);
-        }
-
-        headerHtml = `<img src="${authorAvatar}" class="avatar"><div class="info"><div class="name">${authorNickname}</div></div>`;
-
-        const publicTextHtml = post.publicText ? `<div class="post-content">${post.publicText.replace(/\n/g, '<br>')}</div>` : '';
+        const publicTextHtml = post.publicText ? `<div class="post-content">${favoriteText(post.publicText).replace(/\n/g, '<br>')}</div>` : '';
         if (post.type === 'shuoshuo') {
-          contentHtml = `<div class="post-content">${post.content.replace(/\n/g, '<br>')}</div>`;
-        } else if (post.type === 'image_post' && post.imageUrl) {
-          const postImageUrl = state.globalSettings.enableAiDrawing && post.image_prompt ? getPollinationsImageUrl(post.image_prompt) : 'https://i.postimg.cc/KYr2qRCK/1.jpg';
-          contentHtml = publicTextHtml ? `${publicTextHtml}<div style="margin-top:10px;"><img src="${postImageUrl}" class="chat-image"></div>` : `<img src="${postImageUrl}" class="chat-image">`;
+          contentHtml = `<div class="post-content">${favoriteText(post.content).replace(/\n/g, '<br>')}</div>`;
         } else if (post.type === 'text_image') {
-          const postImageUrl = state.globalSettings.enableAiDrawing && post.image_prompt ? getPollinationsImageUrl(post.image_prompt) : 'https://i.postimg.cc/KYr2qRCK/1.jpg';
-          contentHtml = publicTextHtml ? `${publicTextHtml}<div style="margin-top:10px;"><img src="${postImageUrl}" class="chat-image" style="cursor: pointer;" data-hidden-text="${post.hiddenContent}"></div>` : `<img src="${postImageUrl}" class="chat-image" style="cursor: pointer;" data-hidden-text="${post.hiddenContent}">`;
+          const postImageUrl = state.globalSettings.enableAiDrawing && typeof post.image_prompt === 'string' && post.image_prompt
+            ? getPollinationsImageUrl(post.image_prompt) : 'https://i.postimg.cc/KYr2qRCK/1.jpg';
+          contentHtml = `${publicTextHtml}<img src="${escapeHTML(postImageUrl)}" class="chat-image" style="cursor: pointer;" alt="收藏图片" data-hidden-text="${favoriteText(post.hiddenContent)}">`;
+        } else {
+          const images = Array.isArray(post.imageUrls) && post.imageUrls.length ? post.imageUrls : [post.imageUrl];
+          contentHtml = `${publicTextHtml}${images.map(url => favoriteImage(url)).join('')}`;
         }
 
 
@@ -656,43 +729,48 @@
 
         let likesHtml = '';
 
-        if (window.CharacterIdentity.likeLabels(post).length > 0) {
+        const likeLabels = window.CharacterIdentity.likeLabels({
+          likes: Array.isArray(post.likes) ? post.likes.filter(name => typeof name === 'string') : [],
+          likeActors: Array.isArray(post.likeActors) ? post.likeActors.filter(actor => typeof actor?.name === 'string') : []
+        });
+        if (likeLabels.length > 0) {
 
           likesHtml = `
                             <div class="post-likes-section">
                                 <svg class="like-icon" viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
-                                <span>${window.CharacterIdentity.likeLabels(post).map(escapeHTML).join('、')} 觉得很赞</span>
+                                <span>${likeLabels.map(favoriteText).join('、')} 觉得很赞</span>
                             </div>`;
         }
 
 
 
         let commentsHtml = '';
-        if (post.comments && post.comments.length > 0) {
+        if (Array.isArray(post.comments) && post.comments.length > 0) {
           commentsHtml = '<div class="post-comments-container">';
           post.comments.forEach((comment, index) => {
 
-            if (typeof comment === 'object' && comment !== null && comment.commenterName) {
+            if (typeof comment?.commenterName === 'string' && comment.commenterName) {
 
               const commenterOriginalName = comment.commenterName;
               const commenterDisplayName = window.CharacterIdentity.commentDisplay(comment);
 
               let innerCommentContent;
-              if (STICKER_REGEX.test(comment.text)) {
-                innerCommentContent = `<img src="${comment.text}" class="comment-sticker" alt="sticker">`;
+              if (STICKER_REGEX.test(favoriteString(comment.text)) && favoriteImageUrl(comment.text)) {
+                innerCommentContent = `<img src="${favoriteText(comment.text)}" class="comment-sticker" alt="sticker">`;
               } else {
-                innerCommentContent = comment.text;
+                innerCommentContent = favoriteText(comment.text);
               }
 
               let commentLineHtml = '';
-              if (comment.replyTo) {
-                const repliedToDisplayName = getDisplayNameByOriginalName(comment.replyTo, comment.replyToId);
-                commentLineHtml = `<span class="commenter-name">${commenterDisplayName}</span> 回复 <span class="commenter-name">${repliedToDisplayName}</span>: ${innerCommentContent}`;
+              if (typeof comment.replyTo === 'string' && comment.replyTo) {
+                const repliedToDisplayName = getDisplayNameByOriginalName(comment.replyTo, favoriteString(comment.replyToId));
+                commentLineHtml = `<span class="commenter-name">${favoriteText(commenterDisplayName)}</span> 回复 <span class="commenter-name">${favoriteText(repliedToDisplayName)}</span>: ${innerCommentContent}`;
               } else {
-                commentLineHtml = `<span class="commenter-name">${commenterDisplayName}</span>: ${innerCommentContent}`;
+                commentLineHtml = `<span class="commenter-name">${favoriteText(commenterDisplayName)}</span>: ${innerCommentContent}`;
               }
 
-              commentsHtml += `<div class="comment-item" data-post-id="${post.id}" data-comment-index="${index}" data-commenter-id="${escapeHTML(String(comment.commenterId || ''))}" data-commenter-original-name="${escapeHTML(commenterOriginalName)}" data-commenter-display-name="${escapeHTML(commenterDisplayName)}">
+              const postId = typeof post.id === 'number' ? String(post.id) : favoriteString(post.id);
+              commentsHtml += `<div class="comment-item" data-post-id="${escapeHTML(postId)}" data-comment-index="${index}" data-commenter-id="${favoriteText(comment.commenterId)}" data-commenter-original-name="${favoriteText(commenterOriginalName)}" data-commenter-display-name="${favoriteText(commenterDisplayName)}">
                                         <div class="comment-text">${commentLineHtml}</div>
                                         <span class="comment-delete-btn" data-comment-index="${index}">×</span>
                                      </div>`;
@@ -701,7 +779,7 @@
 
 
               commentsHtml += `<div class="legacy-comment-item">
-                                        <span class="comment-text">${String(comment)}</span>
+                                        <span class="comment-text">${favoriteText(comment)}</span>
                                      </div>`;
             }
           });
@@ -716,100 +794,42 @@
 
       } else if (item.type === 'chat_message') {
         const msg = item.content;
-        const chat = state.chats[item.chatId];
-        if (!chat) continue;
-
-        sourceText = `来自与 ${chat.name} 的聊天`;
-        const isUser = msg.role === 'user';
-        let senderName, senderAvatar;
-
-        if (isUser) {
-
-          senderName = chat.isGroup ? (chat.settings.myNickname || '我') : '我';
-          senderAvatar = chat.settings.myAvatar || (chat.isGroup ? defaultMyGroupAvatar : defaultAvatar);
+        const sticker = STICKER_REGEX.test(favoriteString(msg.content)) && favoriteImageUrl(msg.content);
+        if (sticker) {
+          contentHtml = `<img src="${escapeHTML(sticker)}" class="sticker-image" alt="收藏表情" style="max-width: 80px; max-height: 80px;">`;
         } else {
-          if (chat.isGroup) {
-
-
-            const member = window.CharacterIdentity.member(chat, msg);
-
-
-            senderName = msg.senderName;
-
-            senderAvatar = member ? member.avatar : defaultGroupMemberAvatar;
-          } else {
-
-            senderName = chat.name;
-            senderAvatar = chat.settings.aiAvatar || defaultAvatar;
-          }
-        }
-
-
-        headerHtml = `<img src="${senderAvatar}" class="avatar"><div class="info"><div class="name">${senderName}</div></div>`;
-
-        if (typeof msg.content === 'string' && STICKER_REGEX.test(msg.content)) {
-          contentHtml = `<img src="${msg.content}" class="sticker-image" style="max-width: 80px; max-height: 80px;">`;
-        } else if (Array.isArray(msg.content) && msg.content[0]?.type === 'image_url') {
-          contentHtml = `<img src="${msg.content[0].image_url.url}" class="chat-image">`;
-        } else {
-          contentHtml = String(msg.content || '').replace(/\n/g, '<br>');
+          const text = Array.isArray(msg.content) ? msg.content.map(part => favoriteString(part?.text)).filter(Boolean).join('\n') : favoriteString(msg.content);
+          contentHtml = favoriteText(text || msg.video?.name).replace(/\n/g, '<br>');
         }
       } else if (item.type === 'char_diary') {
         const diary = item.content;
-        sourceText = `来自 ${diary.characterName} 的日记`;
-
-        const charChat = state.chats[diary.characterId];
-        const authorAvatar = charChat ? charChat.settings.aiAvatar : defaultAvatar;
-
-        headerHtml = `<img src="${authorAvatar}" class="avatar"><div class="info"><div class="name">${diary.characterName}</div></div>`;
-
-
-        const fullDiaryContent = diary.content || '';
-
-        const formattedContent = parseMarkdown(fullDiaryContent).replace(/\n/g, '<br>');
-
-
+        const formattedContent = parseMarkdown(favoriteText(diary.content)).replace(/\n/g, '<br>');
         contentHtml = `
-                <span class="diary-title">${diary.title}</span>
+                <span class="diary-title">${favoriteText(diary.title)}</span>
                 <div class="fav-card-content-full">${formattedContent}</div>
             `;
       } else if (item.type === 'char_browser_article') {
         const article = item.content;
-        sourceText = `来自 ${article.characterName} 的浏览记录`;
-
-        const charChat = state.chats[article.characterId];
-        const authorAvatar = charChat ? charChat.settings.aiAvatar : defaultAvatar;
-
-        headerHtml = `<img src="${authorAvatar}" class="avatar"><div class="info"><div class="name">${article.characterName}</div></div>`;
-
-
         contentHtml = `
-            <span class="diary-title">${article.title}</span>
-            <div class="memo-content-preview">${(article.content || '').replace(/\n/g, '<br>')}</div>
+            <span class="diary-title">${favoriteText(article.title)}</span>
+            <div class="memo-content-preview">${favoriteText(article.content).replace(/\n/g, '<br>')}</div>
         `;
       } else if (item.type === 'char_memo') {
         const memo = item.content;
-        sourceText = `来自 ${memo.characterName} 的备忘录`;
-
-        const charChat = state.chats[memo.characterId];
-        const authorAvatar = charChat ? charChat.settings.aiAvatar : defaultAvatar;
-
-        headerHtml = `<img src="${authorAvatar}" class="avatar"><div class="info"><div class="name">${memo.characterName}</div></div>`;
-
-
         contentHtml = `
-        <span class="memo-title">${memo.title}</span>
-        <div class="memo-content-preview">${memo.content.replace(/\n/g, '<br>')}</div>
+        <span class="memo-title">${favoriteText(memo.title)}</span>
+        <div class="memo-content-preview">${favoriteText(memo.content).replace(/\n/g, '<br>')}</div>
     `;
       }
 
 
       card.innerHTML = `
-                    <div class="fav-card-header">${headerHtml}<div class="source">${sourceText}</div></div>
+                    <div class="fav-card-header">${headerHtml}<div class="source">${favoriteText(author.source)}</div></div>
                     <div class="fav-card-content">${contentHtml}</div>
                     ${footerHtml}`;
 
       listEl.appendChild(card);
+      if (item.type === 'chat_message') renderFavoriteChatContent(card, item);
     }
   }
 
@@ -917,6 +937,7 @@
   window.hideRepostModal = hideRepostModal;
   window.handleConfirmRepost = handleConfirmRepost;
   window.displayFilteredFavorites = displayFilteredFavorites;
+  window.getFavoriteAuthor = getFavoriteAuthor;
   window.renderFavoritesScreen = renderFavoritesScreen;
   window.resetCreatePostModal = resetCreatePostModal;
   window.clearQzoneReplyContext = clearQzoneReplyContext;

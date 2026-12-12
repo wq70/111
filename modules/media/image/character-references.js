@@ -1,9 +1,33 @@
 (() => {
   const rolesByMode = {user: ['user'], char: ['char'], both: ['user', 'char']};
   const labels = {user: 'USER', char: 'CHAR'};
+  const chatPhotoProviders = {
+    naiimag: 'novelai-enabled',
+    googleimag: 'google-imagen-enabled',
+    openaiimag: 'openai-image-enabled'
+  };
+  const photoSubjects = {user: '你的照片', char: '角色自己的照片'};
   const geminiModel = 'gemini-3.1-flash-image';
   const googleOrigin = 'https://generativelanguage.googleapis.com';
   const byId = id => document.getElementById(id);
+
+  function isPrivateCharacterChat(chat) {
+    return chat && !chat.isGroup && !chat.isOnlineFriend && !chat.isGroupChat;
+  }
+
+  function isProviderEnabled(provider) {
+    return Object.hasOwn(chatPhotoProviders, provider) &&
+      localStorage.getItem(chatPhotoProviders[provider]) === 'true';
+  }
+
+  function chatPhotoProvider() {
+    return Object.keys(chatPhotoProviders).find(isProviderEnabled) || 'ai_image';
+  }
+
+  function assistantPhotoPrompt(chat) {
+    if (!isPrivateCharacterChat(chat)) return '';
+    return '\n\n【照片里的人】当你决定在这个单聊发图时，如果画面只有你自己，在该图片对象里加 "photo_subject":"char"；如果画面只有正在和你聊天的用户，加 "photo_subject":"user"。其他画面省略 photo_subject。根据照片里的实际人物填写，并保留原有的画面描述。';
+  }
 
   function providerInfo(provider, mode) {
     if (!Object.hasOwn(rolesByMode, mode)) throw new Error('请选择画面人物。');
@@ -138,16 +162,14 @@
     return {imageUrl: `data:${image.mimeType};base64,${image.data}`, fullPrompt: prompt, model: geminiModel, mimeType: image.mimeType};
   }
 
-  async function generate(chatId, provider, mode, prompt, expectedRecipient, apiTrace) {
-    const {recipient} = providerInfo(provider, mode);
-    if (expectedRecipient && expectedRecipient !== recipient) {
-      throw new Error('生图服务的地址已更换。请从锁脸生图面板重新选择服务。');
-    }
-    const references = await Promise.all(rolesByMode[mode].map(async role => {
+  async function readReferences(chatId, mode) {
+    return Promise.all(rolesByMode[mode].map(async role => {
       const row = await db.imageReferences.get([chatId, role]);
-      if (!(row?.image instanceof Blob)) throw new Error(`请添加 ${labels[role]} 参考图。`);
-      return {role, image: row.image};
+      return {role, image: row?.image};
     }));
+  }
+
+  async function generateWithReferences(chatId, provider, mode, prompt, recipient, references, apiTrace) {
     apiTrace ||= globalThis.ApiCallInspector?.step(null, '使用角色参考图生成图片', {
       path: '生图 → 角色参考图', chat: window.state?.chats?.[chatId], target: { id: chatId, type: '参考图所属会话' }
     });
@@ -166,7 +188,89 @@
     return {...result, imageReference: {mode, recipient}};
   }
 
-  window.CharacterImageReferences = {generate};
+  async function generate(chatId, provider, mode, prompt, expectedRecipient, apiTrace) {
+    const {recipient} = providerInfo(provider, mode);
+    if (expectedRecipient && expectedRecipient !== recipient) {
+      throw new Error('生图服务的地址已更换。请从锁脸生图面板重新选择服务。');
+    }
+    const references = await readReferences(chatId, mode);
+    const missing = references.find(({image}) => !(image instanceof Blob));
+    if (missing) throw new Error(`请添加 ${labels[missing.role]} 参考图。`);
+    return generateWithReferences(chatId, provider, mode, prompt, recipient, references, apiTrace);
+  }
+
+  async function generateAssistantPhoto(chat, mode, provider, prompt, apiTrace) {
+    if (!isPrivateCharacterChat(chat) || typeof mode !== 'string' || !Object.hasOwn(photoSubjects, mode)) return;
+    try {
+      const references = await readReferences(chat.id, mode);
+      if (!(references[0].image instanceof Blob)) return {failure: {mode, reason: 'missing'}};
+      let recipient;
+      try {
+        if (!isProviderEnabled(provider)) return {failure: {mode, reason: 'unsupported'}};
+        ({recipient} = providerInfo(provider, mode));
+      } catch {
+        return {failure: {mode, reason: 'unsupported'}};
+      }
+      const result = await generateWithReferences(chat.id, provider, mode, prompt, recipient, references, apiTrace);
+      return {image: {...result, type: provider, prompt}};
+    } catch {
+      return {failure: {mode, reason: 'failed'}};
+    }
+  }
+
+  const noticeDialog = byId('assistant-photo-notice');
+  const failureDescriptions = {
+    missing: mode => `还没上传${mode === 'char' ? '角色的参考图' : '你的参考图'}`,
+    unsupported: () => '当前生图服务或配置不支持锁脸',
+    failed: () => '生图服务未能生成可用的锁脸图片'
+  };
+  let displayedNotice;
+
+  function showAssistantPhotoNotice(chatId) {
+    if (!noticeDialog || displayedNotice || document.hidden || state.activeChatId !== chatId ||
+        !byId('chat-interface-screen')?.classList.contains('active')) return;
+    const chat = state.chats[chatId];
+    if (!isPrivateCharacterChat(chat)) return;
+    const messages = chat.history.filter(message => {
+      const failure = message.imageReferenceFailure;
+      return message.role === 'assistant' && failure && typeof failure.mode === 'string' &&
+        typeof failure.reason === 'string' && Object.hasOwn(photoSubjects, failure.mode) &&
+        Object.hasOwn(failureDescriptions, failure.reason);
+    });
+    if (!messages.length) return;
+    const reasons = messages.map(({imageReferenceFailure: {mode, reason}}) =>
+      `${photoSubjects[mode]}：${failureDescriptions[reason](mode)}。`);
+    byId('assistant-photo-notice-reasons').textContent = [...new Set(reasons)].join('\n');
+    noticeDialog.showModal();
+    displayedNotice = {chatId, messages};
+  }
+
+  noticeDialog?.addEventListener('close', async () => {
+    if (!displayedNotice) return;
+    const {chatId, messages} = displayedNotice;
+    const acknowledged = new Map(messages.map(message => [message.timestamp, message.imageReferenceFailure]));
+    for (const message of messages) delete message.imageReferenceFailure;
+    try {
+      await db.chats.where('id').equals(chatId).modify(chat => {
+        for (const message of chat.history) {
+          const failure = acknowledged.get(message.timestamp);
+          if (failure && message.imageReferenceFailure?.mode === failure.mode &&
+              message.imageReferenceFailure?.reason === failure.reason) {
+            delete message.imageReferenceFailure;
+          }
+        }
+      });
+    } catch (error) {
+      for (const message of messages) message.imageReferenceFailure = acknowledged.get(message.timestamp);
+      console.error('保存锁脸提示状态失败:', error);
+      return;
+    } finally {
+      displayedNotice = undefined;
+    }
+    showAssistantPhotoNotice(state.activeChatId);
+  });
+
+  window.CharacterImageReferences = {generate, chatPhotoProvider, assistantPhotoPrompt, generateAssistantPhoto, showAssistantPhotoNotice};
 
   const dialog = byId('image-reference-dialog');
   const openButton = byId('open-image-reference-btn');
@@ -231,7 +335,7 @@
   openButton.addEventListener('click', () => {
     const chat = state.chats[state.activeChatId];
     if (!chat || dialog.open) return;
-    if (chat.isGroup || chat.isOnlineFriend || chat.isGroupChat) {
+    if (!isPrivateCharacterChat(chat)) {
       showCustomAlert('锁脸生图', '请在与 CHAR 的单聊中使用锁脸生图。');
       return;
     }

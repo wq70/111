@@ -74,7 +74,7 @@
     const myNickname = chat.settings.myNickname || '我';
 
     const allocatedAmounts = generateRandomPacketAmounts(amount, count);
-    const success = await processTransaction(amount, 'expense', `发出群红包(拼手气)`);
+    const success = await processTransaction(amount, 'expense', `发出群红包(拼手气)`, chat.id);
     if (!success) return;
     const newPacket = {
       role: 'user',
@@ -116,7 +116,7 @@
     }
 
     const myNickname = chat.settings.myNickname || '我';
-    const success = await processTransaction(amount, 'expense', `发出专属红包-给${receiverName}`);
+    const success = await processTransaction(amount, 'expense', `发出专属红包-给${receiverName}`, chat.id);
     if (!success) return;
     const newPacket = {
       role: 'user',
@@ -307,7 +307,7 @@
     // 【核心修复】把抢到的钱存入钱包
     if (claimedAmount > 0) {
       // 这里的 'income' 会增加余额，description 会显示在账单列表里
-      await processTransaction(claimedAmount, 'income', `红包-${senderDisplayName}`);
+      await processTransaction(claimedAmount, 'income', `红包-${senderDisplayName}`, chat.id);
     }
 
     return claimedAmount;

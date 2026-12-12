@@ -345,7 +345,7 @@ async function triggerAutoTimelinePost(charId, isTimer = false) {
       content: result.content,
       category: result.category || 'moment',
       author: 'char',
-      createdAt: Date.now(),
+      createdAt: +(window.StoryTime?.now(charId) || new Date()), realDates:{ createdAt:Date.now() },
       hearts: { char: true },
       comments: []
     };

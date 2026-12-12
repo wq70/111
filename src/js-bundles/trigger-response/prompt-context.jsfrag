@@ -75,8 +75,8 @@
             const lastUserMsg = historySlice.findLast(msg => msg.role === 'user' && !msg.isHidden);
             const lastAiMsg = historySlice.findLast(msg => msg.role === 'assistant' && !msg.isHidden);
             if (lastUserMsg && lastAiMsg) {
-              const lastUserMessageTime = formatTimestampForAI(lastUserMsg.timestamp);
-              const lastAiMessageTime = formatTimestampForAI(lastAiMsg.timestamp);
+              const lastUserMessageTime = formatTimestampForAI(window.StoryTime?.message(lastUserMsg) ?? lastUserMsg.timestamp,chat);
+              const lastAiMessageTime = formatTimestampForAI(window.StoryTime?.message(lastAiMsg) ?? lastAiMsg.timestamp,chat);
               timeContextText = `上一条消息发送于 ${lastAiMessageTime}，用户刚刚在 ${lastUserMessageTime} 回复了。`;
             } else if (lastUserMsg) {
               timeContextText = "这是群里的第一条用户消息。";
@@ -330,18 +330,18 @@
             if (msg.type === 'narration') {
               return {
                 role: 'user',
-                content: `(Timestamp: ${msg.timestamp}) [旁白] ${window.RemarkNames.displayNarration(msg, chat)}`
+                content: `(Timestamp: ${window.StoryTime?.promptStamp(msg) ?? msg.timestamp}) [旁白] ${window.RemarkNames.displayNarration(msg, chat)}`
               };
             } else if (msg.type === 'pat_message') {
               return {
                 role: 'user',
-                content: `(Timestamp: ${msg.timestamp}) [系统] ${window.RemarkNames.displayNotice(msg, chat)}`
+                content: `(Timestamp: ${window.StoryTime?.promptStamp(msg) ?? msg.timestamp}) [系统] ${window.RemarkNames.displayNotice(msg, chat)}`
               };
             }
           }
 
           const sender = msg.role === 'user' ? myNickname : `${getDisplayNameInGroup(chat, msg.senderName, msg.senderId)}${msg.senderId ? ` [角色ID: ${msg.senderId}]` : ''}`;
-          let prefix = `(Timestamp: ${msg.timestamp}) ${sender}`;
+          let prefix = `(Timestamp: ${window.StoryTime?.promptStamp(msg) ?? msg.timestamp}) ${sender}`;
 
           if (msg.quote) {
             const quotedSenderDisplayName = getDisplayNameInGroup(chat, msg.quote.senderName, msg.quote.senderId);
@@ -564,7 +564,7 @@
 4.  **【内容风格 (offline_text)】**: 
     -   在 \`content\` 字段中，角色的对话【必须】使用中文引号「」或“ ”包裹。
     -   所有在引号之外的文字都将被视为动作/环境描写。
-    -   **内心独白语法**: 角色的内心原话用星号包裹，例如 \`*这到底是怎么回事？*\`。星号外的动作和心理描写用第三人称本名。
+    -   **内心独白语法**: 角色的内心原话用星号包裹，例如 \`*这到底是怎么回事？*\`。
 
                             `;
           } else {
@@ -588,7 +588,7 @@
 4.  **【内容风格 (offline_text)】**: 
     -   在 \`content\` 字段中，角色的对话【必须】使用中文引号「」或“ ”包裹。
     -   所有在引号之外的文字都将被视为动作/环境描写。
-    -   **内心独白语法**: 角色的内心原话用星号包裹，例如 \`*这到底是怎么回事？*\`。星号外的动作和心理描写用第三人称本名。
+    -   **内心独白语法**: 角色的内心原话用星号包裹，例如 \`*这到底是怎么回事？*\`。
 
                             `;
           }
@@ -673,7 +673,7 @@
           messagesPayload = filteredHistory.map(msg => {
             if (window.RemarkNames.getEvent(msg, chat)) return null;
             if (msg.isHidden) return null;
-            if (msg.type === 'transfer') return { role: 'user', content: `(Timestamp: ${msg.timestamp}) ${window.formatChatTransferEvent(chat, msg)}` };
+            if (msg.type === 'transfer') return { role: 'user', content: `(Timestamp: ${window.StoryTime?.promptStamp(msg) ?? msg.timestamp}) ${window.formatChatTransferEvent(chat, msg)}` };
 
 
 

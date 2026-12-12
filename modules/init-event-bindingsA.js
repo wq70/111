@@ -1039,8 +1039,7 @@ window.initEventBindingsA = async function(state, db) {
     qzoneStickerPanelState.panelEl = document.getElementById('qzone-sticker-panel');
     qzoneStickerPanelState.gridEl = document.getElementById('qzone-sticker-grid');
 
-    const savedTheme = localStorage.getItem('ephone-theme') || 'light';
-    applyTheme(savedTheme);
+    window.EPhoneNight.init();
 
 
 
@@ -1840,11 +1839,8 @@ window.initEventBindingsA = async function(state, db) {
         content = window.CharacterBond.normalizePetMention(content, chat);
       }
       if (content.startsWith('/n ') || content.startsWith('/旁白 ')) {
-        const narrationText = window.RemarkNames.generatedNarration(chat, content.replace(/^\/n\s+|^\/旁白\s+/, ''));
-        if (!narrationText) {
-          showCustomAlert('请检查旁白里的姓名', '请用本名写明参与者，缺少本名时可只写能确认的事件。');
-          return;
-        }
+        const narrationText = content.replace(/^\/n\s+|^\/旁白\s+/, '');
+        if (!narrationText.trim()) return;
 
         const msg = {
           role: 'system', // 设为 system 居中显示

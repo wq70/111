@@ -160,8 +160,13 @@
     </div>
   </div>
   <div id="chat-list-actions-modal" class="modal">
-    <div id="custom-modal" style="width: 250px;">
-      <div class="custom-modal-footer"> <button id="chat-list-action-pin"></button> <button id="chat-list-action-delete" class="btn-danger">删除聊天</button> <button id="chat-list-action-cancel" style="margin-top: 8px; border-radius: 8px; background-color: #f0f0f0;"data-lang-key="cancel">取消</button> </div>
+    <div id="custom-modal" role="dialog" aria-modal="true" aria-label="聊天操作">
+      <div class="custom-modal-footer">
+        <button type="button" id="chat-list-action-pin"></button>
+        <button type="button" id="chat-list-action-copy" hidden>复制角色</button>
+        <button type="button" id="chat-list-action-delete" class="btn-danger">删除聊天</button>
+        <button type="button" id="chat-list-action-cancel" data-lang-key="cancel">取消</button>
+      </div>
     </div>
   </div>
   <div id="share-link-modal" class="modal share-link-custom-modal">

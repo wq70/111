@@ -47,7 +47,7 @@ window.yuanChatPromptEntries = {
     {"name":"供你参考的信息","content":"# 供你参考的信息\n{{timePerceptionContext}}\n${worldBookContent}","enabled":true,"order":3,"separatorBefore":"\n\n"},
     {"name":"长期记忆","content":"# 长期记忆\n{{longTermMemoryContext}}\n{{linkedMemoryContext}}","enabled":true,"order":4,"separatorBefore":"\n\n"},
     {"name":"对话历史","content":"# 对话历史\n{{historySliceStr}}","enabled":true,"order":5,"separatorBefore":"\n\n"},
-    {"name":"输出格式","content":"# 输出格式\n${formatRules}","enabled":true,"order":6,"separatorBefore":"\n\n"},
+    {"name":"输出格式","content":"{{thoughtChainContextHead}}\n{{thoughtChainContextMiddle}}\n\n# 输出格式\n${formatRules}","enabled":true,"order":6,"separatorBefore":"\n\n"},
     {"name":"核心规则","content":"# 核心规则\n1. **叙事视角**: 严格遵循预设的人称规定。\n2. **字数要求**: 内容应在 ${minLength}到${maxLength}字之间。\n3. **禁止出戏**: 绝不能透露你是AI。\n\n现在，请根据以上规则继续这场线下互动。","enabled":true,"order":7,"separatorBefore":"\n\n"}
   ],
 };

@@ -1487,15 +1487,18 @@ const ThoughtChainManager = {
             if (config.extractAll) flags += 'g';
             const regex = new RegExp(source, flags);
             const matches = [];
+            const addMatch = match => matches.push({
+                full: match[0], content: (match[1] ?? match[0]).trim(), index: match.index
+            });
             if (config.extractAll) {
                 let match;
                 while ((match = regex.exec(raw)) !== null) {
-                    matches.push({ full: match[0], content: (match[1] ?? match[0]).trim() });
+                    addMatch(match);
                     if (match[0] === '') regex.lastIndex += 1;
                 }
             } else {
                 const match = regex.exec(raw);
-                if (match) matches.push({ full: match[0], content: (match[1] ?? match[0]).trim() });
+                if (match) addMatch(match);
             }
             let body = raw;
             if (config.removeFromBody) matches.forEach(match => { body = body.replace(match.full, ''); });

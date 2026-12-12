@@ -6,7 +6,6 @@
   <title>更新日志</title>
   <script>
     if (window.parent !== window) document.documentElement.classList.add('embedded');
-    if (localStorage.getItem('ephone-theme') === 'dark') document.documentElement.classList.add('dark');
   </script>
   <style>
     * {
@@ -170,6 +169,7 @@
       }
     }
   </style>
+  <script src="modules/ui/night-palette.js" defer data-document-theme="log"></script>
 </head>
 <body>
   <div class="header">
@@ -178,6 +178,37 @@
   </div>
 
   <div class="container">
+    <article class="version-card" id="release-20261212">
+      <div class="version-header">
+        <h2 class="version-number">12.12 功能更新</h2>
+        <time class="version-date" datetime="2026-12-12">2026-12-12</time>
+      </div>
+      <section class="section" data-update-section>
+        <h3 class="section-title">收藏与聊天</h3>
+        <ul class="item-list">
+          <li><strong>收藏可以单独导入和导出了。</strong>打开「我的收藏」，点右上角的「导入 / 导出」就能备份或恢复收藏。导入时会跳过重复内容。</li>
+          <li><strong>「和模型沟通」取消了 120 秒的等待上限。</strong>模型还在回复时，应用不会再因为等了两分钟就中断。</li>
+          <li><strong>修复思维链换行。</strong>流式回复逐字显示时，&lt;build&gt; 里的思维链现在能保留换行。</li>
+          <li><strong>线下聊天补上了「头部」和「中间」指令。</strong>线下单聊和群聊都会带上这两处设置的指令。<br><em>感谢 @咩咩羊 研究思维链换行和线下聊天指令这两个问题，并提出改进建议。</em></li>
+        </ul>
+      </section>
+      <section class="section" data-update-section>
+        <h3 class="section-title">锁脸、备份与世界时间</h3>
+        <ul class="item-list">
+          <li><strong>角色主动发单人照时也能锁脸了。</strong>单聊里，角色发你的照片或自己的照片时，可以自动使用对应的参考图。没能锁脸时，应用会提示原因，并按普通方式发图。</li>
+          <li><strong>修复仓库备份失败的问题。</strong></li>
+          <li><strong>修复旁白和线下聊天中的问题。</strong></li>
+          <li><strong>更多功能与世界时间同步。</strong>即使角色生活的年代和现实不同，使用情侣空间、待办等功能时，日期也能跟着设定的世界时间走。</li>
+        </ul>
+      </section>
+      <section class="section" data-update-section>
+        <h3 class="section-title">安卓安装包 1.0.6</h3>
+        <ul class="item-list">
+          <li><strong>修复安卓应用深色模式同步问题。</strong>普通版和全屏版都可以在「应用更新」里点「下载并安装」，按手机提示完成更新。</li>
+        </ul>
+      </section>
+    </article>
+
     <article class="version-card" id="release-20261206">
       <div class="version-header">
         <h2 class="version-number">12.6 功能更新</h2>
@@ -953,22 +984,5 @@
     </div>
   </div>
 
-  <script>
-    // 支持主题切换
-    let theme;
-    try {
-      const app = window.parent !== window ? window.parent : window.opener;
-      theme = app?.state?.globalSettings?.theme;
-    } catch {
-      // 跨域打开时使用页面默认主题。
-    }
-    if (theme === 'dark') {
-      document.documentElement.style.setProperty('--primary-bg', '#1a1a1a');
-      document.documentElement.style.setProperty('--text-color', '#e0e0e0');
-      document.documentElement.style.setProperty('--text-secondary', '#999');
-      document.documentElement.style.setProperty('--border-color', '#333');
-      document.documentElement.style.setProperty('--accent-color', '#0a84ff');
-    }
-  </script>
 </body>
 </html>

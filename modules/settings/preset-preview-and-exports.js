@@ -14,12 +14,13 @@
     previewArea.dataset.theme = selectedTheme;
     previewArea.style.setProperty('--chat-font-size', `${fontSize}px`);
 
+    previewArea.classList.toggle('has-chat-wallpaper', !!background);
     if (background && background.startsWith('data:image')) {
       previewArea.style.backgroundImage = `url(${background})`;
       previewArea.style.backgroundColor = 'transparent';
     } else {
       previewArea.style.backgroundImage = 'none';
-      previewArea.style.background = background || '#f0f2f5';
+      previewArea.style.background = background || 'var(--chat-page-bg, #f0f2f5)';
     }
 
     previewArea.innerHTML = '';

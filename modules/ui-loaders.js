@@ -59,10 +59,9 @@
     return `大约${years}年前`;
   }
 
-  function formatTimestampForAI(timestamp) {
-    if (!timestamp) return '';
-
-    const now = new Date();
+  function formatTimestampForAI(timestamp, chat = null) {
+    if (timestamp == null) return '';
+    const now = window.StoryTime?.now(chat) || new Date();
     const date = new Date(timestamp);
 
     const hours = String(date.getHours()).padStart(2, '0');
@@ -75,7 +74,7 @@
     }
 
 
-    const yesterday = new Date();
+    const yesterday = new Date(now);
     yesterday.setDate(now.getDate() - 1);
     if (yesterday.toDateString() === date.toDateString()) {
       return `昨天 ${timeString}`;
@@ -249,9 +248,9 @@
   }
 
 
-  function formatSystemTimestamp(timestamp) {
-    if (!timestamp) return '';
-    const now = new Date();
+  function formatSystemTimestamp(timestamp, chat = null) {
+    if (timestamp == null) return '';
+    const now = window.StoryTime?.now(chat) || new Date();
     const date = new Date(timestamp);
 
     const hours = String(date.getHours()).padStart(2, '0');
@@ -264,7 +263,7 @@
     }
 
 
-    const yesterday = new Date();
+    const yesterday = new Date(now);
     yesterday.setDate(now.getDate() - 1);
     if (yesterday.toDateString() === date.toDateString()) {
       return `昨天 ${timeString}`;
@@ -283,7 +282,7 @@
   }
 
 
-  function createSystemTimestampElement(timestamp) {
+  function createSystemTimestampElement(timestamp,chat = null) {
     const wrapper = document.createElement('div');
 
     wrapper.className = 'message-wrapper system-pat';
@@ -291,7 +290,7 @@
     const bubble = document.createElement('div');
 
     bubble.className = 'message-bubble system-bubble';
-    bubble.textContent = formatSystemTimestamp(timestamp);
+    bubble.textContent = formatSystemTimestamp(timestamp,chat);
 
     wrapper.appendChild(bubble);
     return wrapper;

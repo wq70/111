@@ -47,12 +47,19 @@
     return /^(?:用户|玩家|角色|对方|自己|我|你|他|她|TA|user|assistant|\{\{\s*(?:user|char)\s*\}\})$/i.test(name) ? '' : name;
   }
 
-  function participantNames(chat) {
+  function knownNames(chat) {
     if (chat?.isGroup) {
       return { user: realName(typeof state !== 'undefined' ? state.qzoneSettings?.nickname : ''), character: '' };
     }
     const userName = chat?.settings?.myRealName;
     return { user: typeof userName === 'string' ? userName.trim() : '', character: realName(chat?.originalName) };
+  }
+
+  // “你”只是单聊事件中的称呼，不能作为已确认的本名告诉模型。
+  function participantNames(chat) {
+    const names = knownNames(chat);
+    if (!chat?.isGroup && !names.user) names.user = '你';
+    return names;
   }
 
   function userNameNotice(chat, before, after) {
@@ -70,10 +77,11 @@
   }
 
   function narrationGuidance(chat) {
-    const names = participantNames(chat);
+    const names = knownNames(chat);
     const people = [names.user, ...(chat.isGroup ? (chat.members || []).map(member => realName(member.originalName)) : [names.character])].filter(Boolean);
     const userIdentity = !chat.isGroup && names.user ? `其中${JSON.stringify(names.user)}是本聊天中玩家的本名。` : '';
-    return `\n\n【旁白与系统事件的姓名规则】已确认的本名：${people.length ? people.map(name => JSON.stringify(name)).join('、') : '暂无'}。${userIdentity}所有旁白、动作与场景描述、系统事件都用第三人称本名。事件涉及两个人时，写清双方本名、动作和方向。使用已确认的本名，不使用聊天备注、群昵称或“对方”“用户”“玩家”“我”“你”“他”“她”代指参与者。缺少本名时，只写可以确认的事件和已知姓名，省略缺名的人，不编造姓名。对白和引用保留说话人的自然表达。`;
+    const identity = `\n\n【参与者姓名】已确认的本名：${people.length ? people.map(name => JSON.stringify(name)).join('、') : '暂无'}。${userIdentity}`;
+    return identity;
   }
 
   function callDeclined(chat, kind) {
@@ -82,25 +90,10 @@
   }
 
   function generatedNarration(chat, content) {
-    if (typeof content !== 'string') return '';
+    if (typeof content !== 'string' || !content.trim()) return '';
     const names = participantNames(chat);
-    const text = content.replace(/\{\{\s*(user|char)\s*\}\}/gi, (token, role) =>
+    return content.replace(/\{\{\s*(user|char)\s*\}\}/gi, (token, role) =>
       (role.toLowerCase() === 'user' ? names.user : names.character) || token);
-    let prose = text.replace(/“[^”]*”|「[^」]*」|『[^』]*』|"[^"\r\n]*"/g, '');
-    const knownNames = [names.user, names.character, ...(chat.isGroup ? (chat.members || []).map(member => realName(member.originalName)) : [])].filter(Boolean);
-    for (const name of knownNames.sort((a, b) => b.length - a.length)) prose = prose.split(name).join(' ');
-    const aliases = chat.isGroup ? (chat.members || []).map(member => member.groupNickname) : [chat.name];
-    const nicknames = [...aliases, chat.settings?.myNickname].map(realName).filter(name => name && !knownNames.includes(name));
-    if (nicknames.some(name => prose.includes(name))) return '';
-    prose = prose.replace(/其他|他人|他乡|他日|他山|他国|忘我|自我|我方|本我|超我/g, '');
-    return /对方|用户|玩家|[我你他她]|\{\{\s*(?:user|char)\s*\}\}|\b(?:the other (?:person|party)|the user|the player|you|your|he|him|his|she|her|they|them|their)\b/i.test(prose) || /\bI\b/.test(prose) ? '' : text;
-  }
-
-  function offlineNarration(chat, content) {
-    if (typeof content !== 'string') return content;
-    return content.split(/(“[^”]*”|「[^」]*」|『[^』]*』|"[^"\r\n]*"|\*[^*\n]+\*)/g)
-      .map((part, index) => index % 2 ? part : generatedNarration(chat, part))
-      .join('');
   }
 
   function displayNarration(message, chat, formatName = name => name) {
@@ -185,7 +178,7 @@
 
   function formatMemoryEvent(message, chat) {
     const event = getEvent(message, chat);
-    return event ? `[系统事件；时间戳：${event.timestamp}] ${describeFact(event, chat)}` : null;
+    return event ? `[系统事件；时间戳：${globalThis.StoryTime?.promptStamp(message) ?? event.timestamp}] ${describeFact(event, chat)}` : null;
   }
 
   function buildContext(chat, history = []) {
@@ -213,5 +206,5 @@
     return '\n\n' + lines.join('\n');
   }
 
-  window.RemarkNames = { getEvent, getCurrentChange, recordChange, formatMemoryEvent, buildContext, participantNames, userNameNotice, eventName, narrationGuidance, generatedNarration, offlineNarration, displayNarration, callDeclined, displayNotice };
+  window.RemarkNames = { getEvent, getCurrentChange, recordChange, formatMemoryEvent, buildContext, participantNames, userNameNotice, eventName, narrationGuidance, generatedNarration, displayNarration, callDeclined, displayNotice };
 })();

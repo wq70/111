@@ -296,7 +296,7 @@ async function triggerAutoMoodPost(charId, isTimer = false) {
       moodType: result.moodType,
       content: result.content,
       author: 'char',
-      createdAt: Date.now(),
+      createdAt: +(window.StoryTime?.now(charId) || new Date()), realDates:{ createdAt:Date.now() },
       hearts: { char: true },
       comments: []
     };

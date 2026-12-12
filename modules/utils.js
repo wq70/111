@@ -149,7 +149,7 @@ function getMemoryContextForPrompt(chat, options = {}) {
   if (includeTimestamp) {
     // formatTimeAgo 在 DOMContentLoaded 内部定义，这里用简单的时间格式替代
     return memoriesToUse.map(mem => {
-      const d = new Date(mem.timestamp);
+      const d = new Date(mem.storyTime ?? mem.timestamp);
       const dateStr = `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
       return `- (${dateStr}) ${mem.content}`;
     }).join('\n');

@@ -624,7 +624,7 @@
         // 只有真实对话才记账
         let success;
         try {
-          success = await processTransaction(transferAmount, 'income', `收到转账-${message.senderName}`);
+          success = await processTransaction(transferAmount, 'income', `收到转账-${message.senderName}`, activeMyPhoneCharacterId);
         } catch (error) {
           message.status = previousStatus;
           throw error;

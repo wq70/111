@@ -155,12 +155,62 @@
                 </label>
             </div>
             <div class="settings-item">
-                <label>夜间模式</label>
+                <label for="theme-mode">夜间模式</label>
+                <div class="settings-right">
+                    <select id="theme-mode" class="settings-select">
+                        <option value="system">跟随系统</option>
+                        <option value="light">浅色模式</option>
+                        <option value="dark">深色模式</option>
+                    </select>
+                </div>
+            </div>
+            <div class="settings-item night-option">
+                <div>
+                    <label for="night-all">自定义美化全部跟随</label>
+                    <div class="settings-desc" id="night-summary" aria-live="polite"></div>
+                </div>
                 <label class="toggle-switch">
-                    <input type="checkbox" id="theme-toggle-switch">
+                    <input type="checkbox" id="night-all" data-night="all">
                     <span class="slider"></span>
                 </label>
             </div>
+            <div class="settings-item night-option">
+                <div>
+                    <label for="night-bubble">聊天气泡跟随</label>
+                </div>
+                <label class="toggle-switch">
+                    <input type="checkbox" id="night-bubble" data-night="bubble">
+                    <span class="slider"></span>
+                </label>
+            </div>
+            <div class="settings-item night-option">
+                <div>
+                    <label for="night-text">聊天文字跟随</label>
+                </div>
+                <label class="toggle-switch">
+                    <input type="checkbox" id="night-text" data-night="text">
+                    <span class="slider"></span>
+                </label>
+            </div>
+            <div class="settings-item night-option">
+                <div>
+                    <label for="night-wallpaper">聊天壁纸跟随</label>
+                </div>
+                <label class="toggle-switch">
+                    <input type="checkbox" id="night-wallpaper" data-night="wallpaper">
+                    <span class="slider"></span>
+                </label>
+            </div>
+            <div class="settings-item night-option">
+                <div>
+                    <label for="night-styles">自定义样式跟随</label>
+                </div>
+                <label class="toggle-switch">
+                    <input type="checkbox" id="night-styles" data-night="styles">
+                    <span class="slider"></span>
+                </label>
+            </div>
+            <div class="night-help">开启后，深色模式会调整所选美化的配色或调暗聊天壁纸。切回浅色后恢复原样。</div>
             <div class="settings-item">
                 <div>
                     <label for="memory-dialog-style-switch">对话框式回忆卡片</label>

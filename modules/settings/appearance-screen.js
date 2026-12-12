@@ -121,7 +121,7 @@
     } else {
 
       homeScreen.style.backgroundImage = 'none';
-      homeScreen.style.backgroundColor = '#ffffff';
+      homeScreen.style.backgroundColor = 'var(--home-page-bg, #ffffff)';
     }
   }
 

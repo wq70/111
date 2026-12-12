@@ -1,3 +1,48 @@
+  const aiResponseJsonFence = /```json\s*([\s\S]*?)\s*```/;
+
+  function findEmbeddedAiResponseArray(text) {
+    const start = text.indexOf('[');
+    const lastObjectEnd = text.lastIndexOf('}');
+    if (start === -1 || lastObjectEnd <= start) return null;
+    const end = text.indexOf(']', lastObjectEnd);
+    return end === -1 ? null : { start, text: text.slice(start, end + 1) };
+  }
+
+  function decodeThoughtChainInJson(raw, { reasoning, matches = [] }) {
+    if (!matches.some(match => match.content.includes('\\'))) return reasoning;
+
+    const fence = raw.match(aiResponseJsonFence);
+    const candidates = [{ start: 0, text: raw }];
+    if (fence?.[1]) candidates.push({ start: fence.index + fence[0].indexOf(fence[1]), text: fence[1] });
+    const embedded = findEmbeddedAiResponseArray(raw);
+    if (embedded) candidates.push(embedded);
+    const array = candidates.find(({ text }) => {
+      if (!text.startsWith('[') || !text.endsWith(']')) return false;
+      try {
+        return Array.isArray(JSON.parse(text));
+      } catch (_) {
+        return false;
+      }
+    });
+    if (!array) return reasoning;
+
+    const strings = Array.from(array.text.matchAll(/"(?:[^"\\]|\\.)*"/g), match => {
+      const start = array.start + match.index;
+      return { start, end: start + match[0].length };
+    });
+    return matches.map(({ full, content, index }) => {
+      // 只解码原本位于 JSON 字符串内的标签内容，保留数组外的反斜杠。
+      if (!content.includes('\\') || !strings.some(({ start, end }) => index > start && index + full.length < end)) {
+        return content;
+      }
+      try {
+        return JSON.parse(`"${content}"`).trim();
+      } catch (_) {
+        return content;
+      }
+    }).filter(Boolean).join('\n\n');
+  }
+
   function parseAiResponse(content, { cleanTextFallback = false, cleanFallbackAfterParsing = false } = {}) {
     if (!content) return [{
       type: 'text',
@@ -12,9 +57,8 @@
     if (typeof ThoughtChainManager !== 'undefined' && typeof ThoughtChainManager.extractReasoning === 'function') {
       const extraction = ThoughtChainManager.extractReasoning(trimmedContent);
       if (extraction.error) console.warn('思考内容提取配置无效，已保留原始回复:', extraction.error);
-      if (extraction.reasoning) {
-        prefixResults.push({ type: 'thought_chain_block', content: extraction.reasoning });
-      }
+      const reasoning = decodeThoughtChainInJson(trimmedContent, extraction);
+      if (reasoning) prefixResults.push({ type: 'thought_chain_block', content: reasoning });
       trimmedContent = extraction.body;
       reasoningMatches = extraction.matches || [];
       if (cleanTextFallback) {
@@ -42,8 +86,7 @@
       trimmedContent = trimmedContent.replace(/^\s*<(thinking|think)\b[^>]*>[\s\S]*?<\/\1\s*>\s*/i, '');
     }
 
-    const markdownRegex = /```json\s*([\s\S]*?)\s*```/;
-    const markdownMatch = trimmedContent.match(markdownRegex);
+    const markdownMatch = trimmedContent.match(aiResponseJsonFence);
 
     if (markdownMatch && markdownMatch[1]) {
 
@@ -65,27 +108,16 @@
     }
 
 
-    const startIndex = trimmedContent.indexOf('[');
-
-
-    const lastBraceIndex = trimmedContent.lastIndexOf('}');
-
-    if (startIndex !== -1 && lastBraceIndex !== -1 && lastBraceIndex > startIndex) {
-
-
-      const endIndex = trimmedContent.indexOf(']', lastBraceIndex);
-
-      if (endIndex !== -1) {
-        const arrayString = trimmedContent.substring(startIndex, endIndex + 1);
-        try {
-          const parsed = JSON.parse(arrayString);
-          if (Array.isArray(parsed)) {
-            console.log("解析成功：通过强力提取 [ ... } ... ] 模式。");
-            return prefixResults.concat(parsed);
-          }
-        } catch (e) {
-          console.warn("强力提取 [ ... } ... ] 失败，将尝试提取单个对象...");
+    const embeddedArray = findEmbeddedAiResponseArray(trimmedContent);
+    if (embeddedArray) {
+      try {
+        const parsed = JSON.parse(embeddedArray.text);
+        if (Array.isArray(parsed)) {
+          console.log("解析成功：通过强力提取 [ ... } ... ] 模式。");
+          return prefixResults.concat(parsed);
         }
+      } catch (e) {
+        console.warn("强力提取 [ ... } ... ] 失败，将尝试提取单个对象...");
       }
     }
 

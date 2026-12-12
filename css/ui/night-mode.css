@@ -1,0 +1,92 @@
+/* 外观设置沿用原有表单和开关，部分开启时滑块居中。 */
+#theme-mode { font: inherit; color: inherit; max-width: 10em; }
+#wallpaper-screen .night-option { gap: 12px; }
+#wallpaper-screen .night-option .toggle-switch { flex-shrink: 0; }
+#wallpaper-screen .night-option input:indeterminate + .slider::before { transform: translateX(10px); }
+#wallpaper-screen .night-option input:focus-visible + .slider { outline: 2px solid var(--accent-color); }
+#wallpaper-screen .night-help {
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+    padding: 8px 16px 14px;
+}
+html.ephone-night, html.ephone-night body, #phone-screen.dark-mode {
+    color-scheme: dark;
+    --home-page-bg: #111113;
+    --chat-page-bg: #101012;
+    --primary-bg: #121214;
+    --secondary-bg: #1c1c1e;
+    --text-primary: #f4f4f6;
+    --text-secondary: #b1b1b8;
+    --border-color: #39393d;
+    --accent-color: #64acff;
+    --bg-secondary: #1c1c1e;
+    --bg-primary: #121214;
+    background-color: var(--primary-bg);
+    color: var(--text-primary);
+}
+html.ephone-night [data-night-ink] { color: var(--text-primary) !important; }
+html.ephone-night [data-night-surface] { background-color: var(--secondary-bg) !important; }
+html.ephone-night :is(input,textarea,select,button) { color-scheme: dark; }
+html.ephone-night :is(input,textarea)::placeholder { color: #a1a1a9; }
+#phone-screen.dark-mode .timestamp { color: #b8b8be; text-shadow: 0 1px 2px #0008; }
+#phone-screen.dark-mode :is(#send-btn,#save-world-book-btn,#save-preset-btn,
+    #add-existing-contact-btn,#manual-summary-btn,#batch-exclude-manage-btn,
+    #save-memory-archive-btn,#view-api-history-btn,#scroll-to-first-message-btn,
+    #scroll-to-last-message-btn,#execute-search-btn) { --accent-color: #1264c5; }
+#phone-screen.dark-mode :is(#create-new-member-btn,#save-chat-settings-btn) {
+    background-color: #147442 !important;
+    color: white !important;
+}
+#phone-screen.dark-mode :is(#gr-reading-mode-toggle,#gr-prev-chapter-btn,#gr-next-chapter-btn) {
+    color: #9ed7af !important;
+}
+#phone-screen.dark-mode .tts-settings :is(#fish-test-generate,#elevenlabs-test-generate,#tts-preview-generate,#fish-own-create) {
+    --tts-accent: #1264c5;
+}
+#phone-screen.dark-mode #chat-input { color: var(--text-primary); }
+#phone-screen.dark-mode :is(.settings-desc,.settings-header) { color: var(--text-secondary); }
+#phone-screen.dark-mode #theme-mode { color: var(--text-primary); }
+#phone-screen.dark-mode #theme-mode option { background: var(--secondary-bg); }
+/* 只调暗背景图，保留消息和头像的亮度。 */
+#phone-screen.night-wallpaper :is(#chat-interface-screen,#settings-preview-area).has-chat-wallpaper {
+    background-color: rgba(0,0,0,.42) !important;
+    background-blend-mode: multiply;
+}
+/* 内置主题使用原色的深色版本。用户自己选的颜色由分项开关决定。 */
+:where(#phone-screen.dark-mode) .message-bubble.user .content {
+    background-color: #264664;
+    color: #f4f8ff;
+}
+:where(#phone-screen.dark-mode) .message-bubble.ai .content {
+    background-color: #29292e;
+    color: #f5f5f7;
+}
+:where(#phone-screen.dark-mode) :is(#chat-messages,#settings-preview-area)[data-theme^="custom_"] .message-bubble .content {
+    color: var(--night-custom-ink, #585858);
+}
+:where(#phone-screen.night-bubble) :is(#chat-messages,#settings-preview-area)[data-theme^="custom_"] .message-bubble.user .content {
+    background-color: #354660 !important;
+    background-color: color-mix(in srgb, var(--custom-user-bg) 30%, #12161a) !important;
+}
+:where(#phone-screen.night-bubble) :is(#chat-messages,#settings-preview-area)[data-theme^="custom_"] .message-bubble.ai .content {
+    background-color: #343438 !important;
+    background-color: color-mix(in srgb, var(--custom-ai-bg) 30%, #12161a) !important;
+}
+#phone-screen.night-text { --night-custom-ink: #f5f5f7; }
+/* 单独调暗气泡时，保留足够亮度衬托原来的深色字。 */
+#phone-screen.night-bubble:not(.night-text) :is(#chat-messages,#settings-preview-area)[data-theme^="custom_"] .message-bubble.user .content {
+    background-color: #cdcdd2 !important;
+    background-color: color-mix(in srgb, var(--custom-user-bg) 18%, #d1d3d7) !important;
+}
+#phone-screen.night-bubble:not(.night-text) :is(#chat-messages,#settings-preview-area)[data-theme^="custom_"] .message-bubble.ai .content {
+    background-color: #cdcdd2 !important;
+    background-color: color-mix(in srgb, var(--custom-ai-bg) 18%, #d1d3d7) !important;
+}
+:where(#phone-screen.night-text:not(.night-bubble)) :is(#chat-messages,#settings-preview-area)[data-theme^="custom_"] .message-bubble.user .content {
+    color: var(--night-user-ink, #26262a);
+}
+:where(#phone-screen.night-text:not(.night-bubble)) :is(#chat-messages,#settings-preview-area)[data-theme^="custom_"] .message-bubble.ai .content {
+    color: var(--night-ai-ink, #26262a);
+}
+#wallpaper-screen #theme-mode { appearance: auto !important; width: auto; background-image: none; }

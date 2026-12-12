@@ -698,8 +698,8 @@ ${rules}
             const lastUserMsg = historySlice.findLast(msg => msg.role === 'user' && !msg.isHidden);
             const lastAiMsg = historySlice.findLast(msg => msg.role === 'assistant' && !msg.isHidden);
             if (lastUserMsg && lastAiMsg) {
-              const lastUserMessageTime = formatTimestampForAI(lastUserMsg.timestamp);
-              const lastAiMessageTime = formatTimestampForAI(lastAiMsg.timestamp);
+              const lastUserMessageTime = formatTimestampForAI(window.StoryTime?.message(lastUserMsg) ?? lastUserMsg.timestamp,chat);
+              const lastAiMessageTime = formatTimestampForAI(window.StoryTime?.message(lastAiMsg) ?? lastAiMsg.timestamp,chat);
               timeContextText = `上一条消息发送于 ${lastAiMessageTime}，用户刚刚在 ${lastUserMessageTime} 回复了。`;
             } else if (lastUserMsg) {
               timeContextText = "这是群里的第一条用户消息。";
@@ -953,18 +953,18 @@ ${rules}
             if (msg.type === 'narration') {
               return {
                 role: 'user',
-                content: `(Timestamp: ${msg.timestamp}) [旁白] ${window.RemarkNames.displayNarration(msg, chat)}`
+                content: `(Timestamp: ${window.StoryTime?.promptStamp(msg) ?? msg.timestamp}) [旁白] ${window.RemarkNames.displayNarration(msg, chat)}`
               };
             } else if (msg.type === 'pat_message') {
               return {
                 role: 'user',
-                content: `(Timestamp: ${msg.timestamp}) [系统] ${window.RemarkNames.displayNotice(msg, chat)}`
+                content: `(Timestamp: ${window.StoryTime?.promptStamp(msg) ?? msg.timestamp}) [系统] ${window.RemarkNames.displayNotice(msg, chat)}`
               };
             }
           }
 
           const sender = msg.role === 'user' ? myNickname : `${getDisplayNameInGroup(chat, msg.senderName, msg.senderId)}${msg.senderId ? ` [角色ID: ${msg.senderId}]` : ''}`;
-          let prefix = `(Timestamp: ${msg.timestamp}) ${sender}`;
+          let prefix = `(Timestamp: ${window.StoryTime?.promptStamp(msg) ?? msg.timestamp}) ${sender}`;
 
           if (msg.quote) {
             const quotedSenderDisplayName = getDisplayNameInGroup(chat, msg.quote.senderName, msg.quote.senderId);
@@ -1187,7 +1187,7 @@ ${rules}
 4.  **【内容风格 (offline_text)】**: 
     -   在 \`content\` 字段中，角色的对话【必须】使用中文引号「」或“ ”包裹。
     -   所有在引号之外的文字都将被视为动作/环境描写。
-    -   **内心独白语法**: 角色的内心原话用星号包裹，例如 \`*这到底是怎么回事？*\`。星号外的动作和心理描写用第三人称本名。
+    -   **内心独白语法**: 角色的内心原话用星号包裹，例如 \`*这到底是怎么回事？*\`。
 
                             `;
           } else {
@@ -1211,7 +1211,7 @@ ${rules}
 4.  **【内容风格 (offline_text)】**: 
     -   在 \`content\` 字段中，角色的对话【必须】使用中文引号「」或“ ”包裹。
     -   所有在引号之外的文字都将被视为动作/环境描写。
-    -   **内心独白语法**: 角色的内心原话用星号包裹，例如 \`*这到底是怎么回事？*\`。星号外的动作和心理描写用第三人称本名。
+    -   **内心独白语法**: 角色的内心原话用星号包裹，例如 \`*这到底是怎么回事？*\`。
 
                             `;
           }
@@ -1296,7 +1296,7 @@ ${rules}
           messagesPayload = filteredHistory.map(msg => {
             if (window.RemarkNames.getEvent(msg, chat)) return null;
             if (msg.isHidden) return null;
-            if (msg.type === 'transfer') return { role: 'user', content: `(Timestamp: ${msg.timestamp}) ${window.formatChatTransferEvent(chat, msg)}` };
+            if (msg.type === 'transfer') return { role: 'user', content: `(Timestamp: ${window.StoryTime?.promptStamp(msg) ?? msg.timestamp}) ${window.formatChatTransferEvent(chat, msg)}` };
 
 
 
@@ -1413,7 +1413,7 @@ ${rules}
               const assistantContent = JSON.stringify([assistantMsgObject]);
               return {
                 role: 'assistant',
-                content: `(Timestamp: ${msg.timestamp}) ${assistantContent}`
+                content: `(Timestamp: ${window.StoryTime?.promptStamp(msg) ?? msg.timestamp}) ${assistantContent}`
               };
             }
             return null;
@@ -1553,7 +1553,7 @@ ${rules}
               longTimeNoSee = result.longTimeNoSee;
             } else {
               const lastUserMsg = historySlice.findLast(msg => msg.role === 'user' && !msg.isHidden);
-              timeContext = lastUserMsg ? `- **对话状态**: 用户刚刚在 ${formatTimestampForAI(lastUserMsg.timestamp)} 发送了消息。` : '- **对话状态**: (暂无有效对话历史)';
+              timeContext = lastUserMsg ? `- **对话状态**: 用户刚刚在 ${formatTimestampForAI(window.StoryTime?.message(lastUserMsg) ?? lastUserMsg.timestamp,chat)} 发送了消息。` : '- **对话状态**: (暂无有效对话历史)';
             }
           }
           const multiLayeredSummaryContext = await buildIntelligentSummaryContext(chat);
@@ -1621,7 +1621,7 @@ ${rules}
           // --- To-Do List Context Injection (新版：读今天所有 + 未来待办 + 临近提醒) ---
           let todoListContext = "";
           if (chat.settings.enableTodoList && chat.todoList && chat.todoList.length > 0) {
-            const now = new Date();
+            const now = window.StoryTime?.now(chat) || new Date();
             const todayStr = getTodoDateString(now); // 获取今天的日期字符串 (YYYY-MM-DD)
             const currentTimestamp = now.getTime(); // 当前时间戳
 
@@ -1708,7 +1708,7 @@ ${rules}
 1. 看到【⚠️还有XX分钟到期】的任务：请务必在回复中**主动提醒**用户去完成！
 2. 看到【✅已完成】的任务：给予夸奖或询问结果。
 3. 看到【🔴未完成】的普通任务：适当提醒或鼓励。)
-待办现实时间（设备当地时间）: ${now.toLocaleString('zh-CN', { hour12: false })}
+待办当前时间: ${now.toLocaleString('zh-CN', { hour12: false })}
 
 ${taskListString}
 `;
@@ -1741,9 +1741,9 @@ ${taskListString}
 你的回复(JSON数组): 
 [
   {"type": "text", "content": "好呀，计划我都给你列好了，不许偷懒！"},
-  {"type": "add_todo", "content": "手机开启勿扰模式 (专注！)", "date": "${new Date().toISOString().split('T')[0]}", "task_type": "学习", "status": "pending"},
-  {"type": "add_todo", "content": "复习前两章重点 (先看目录)", "date": "${new Date().toISOString().split('T')[0]}", "task_type": "学习", "status": "pending"},
-  {"type": "add_todo", "content": "坚持专注30分钟 (奖励你休息)", "date": "${new Date().toISOString().split('T')[0]}", "task_type": "学习", "status": "pending"}
+  {"type": "add_todo", "content": "手机开启勿扰模式 (专注！)", "date": "${getTodoDateString(window.StoryTime?.now(chat) || new Date())}", "task_type": "学习", "status": "pending"},
+  {"type": "add_todo", "content": "复习前两章重点 (先看目录)", "date": "${getTodoDateString(window.StoryTime?.now(chat) || new Date())}", "task_type": "学习", "status": "pending"},
+  {"type": "add_todo", "content": "坚持专注30分钟 (奖励你休息)", "date": "${getTodoDateString(window.StoryTime?.now(chat) || new Date())}", "task_type": "学习", "status": "pending"}
 ]
     `;
           }
@@ -1858,8 +1858,8 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
                 const charDiaryCount = diarySettings.visibleCharDiaryCount || 3;
 
                 // 今天是否已写日记
-                const todayStr = new Date().toISOString().split('T')[0];
-                const charDiariesToday = diaries.filter(d => d.author === 'char' && new Date(d.timestamp).toISOString().split('T')[0] === todayStr);
+                const todayStr = getTodoDateString(window.StoryTime?.now(chat) || new Date());
+                const charDiariesToday = diaries.filter(d => d.author === 'char' && getTodoDateString(new Date(d.timestamp)) === todayStr);
                 const wroteToday = charDiariesToday.length > 0;
 
                 coupleSpaceContext += `\n## 情侣空间 - 日记\n`;
@@ -2114,18 +2114,18 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
 
           messagesPayload = filteredHistory.map(msg => {
             if (window.RemarkNames.getEvent(msg, chat)) return null;
-            if (msg.type === 'transfer') return { role: 'user', content: `(Timestamp: ${msg.timestamp}) ${window.formatChatTransferEvent(chat, msg)}` };
+            if (msg.type === 'transfer') return { role: 'user', content: `(Timestamp: ${window.StoryTime?.promptStamp(msg) ?? msg.timestamp}) ${window.formatChatTransferEvent(chat, msg)}` };
             // 处理系统消息（旁白和系统通知）
             if (msg.role === 'system' && !msg.isHidden) {
               if (msg.type === 'narration') {
                 return {
                   role: 'user',
-                  content: `(Timestamp: ${msg.timestamp}) [旁白] ${window.RemarkNames.displayNarration(msg, chat)}`
+                  content: `(Timestamp: ${window.StoryTime?.promptStamp(msg) ?? msg.timestamp}) [旁白] ${window.RemarkNames.displayNarration(msg, chat)}`
                 };
               } else if (msg.type === 'pat_message') {
                 return {
                   role: 'user',
-                  content: `(Timestamp: ${msg.timestamp}) [系统] ${window.RemarkNames.displayNotice(msg, chat)}`
+                  content: `(Timestamp: ${window.StoryTime?.promptStamp(msg) ?? msg.timestamp}) [系统] ${window.RemarkNames.displayNotice(msg, chat)}`
                 };
               }
             }
@@ -2165,14 +2165,14 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
 
               return {
                 role: msg.role,
-                content: `(Timestamp: ${msg.timestamp}) ${sender}: ${narrativeText}`
+                content: `(Timestamp: ${window.StoryTime?.promptStamp(msg) ?? msg.timestamp}) ${sender}: ${narrativeText}`
               };
             }
 
 
 
             if (msg.role === 'user') {
-              const prefix = `(Timestamp: ${msg.timestamp}) `;
+              const prefix = `(Timestamp: ${window.StoryTime?.promptStamp(msg) ?? msg.timestamp}) `;
               let contentStr = '';
               if (Array.isArray(msg.content) && msg.content[0]?.type === 'image_url') {
                 // 识图Token优化：已识别过的图片用文字描述代替
@@ -2278,7 +2278,7 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
               const assistantContent = JSON.stringify([assistantMsgObject]);
               return {
                 role: 'assistant',
-                content: `(Timestamp: ${msg.timestamp}) ${assistantContent}`
+                content: `(Timestamp: ${window.StoryTime?.promptStamp(msg) ?? msg.timestamp}) ${assistantContent}`
               };
             }
             return null;
@@ -2393,6 +2393,7 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
       let isGemini = proxyUrl === GEMINI_API_URL;
       // 信息关闭时返回空串，不增加任何短信能力提示词或专属上下文。
       if (window.SmsEngine && !chat.isGroup) systemPrompt += await window.SmsEngine.qqContext(chat);
+      systemPrompt += window.CharacterImageReferences?.assistantPhotoPrompt(chat) || '';
       if (window.ChatFiles) {
         const fileContext = await window.ChatFiles.modelMessage(chat, filteredHistory);
         if (!isPreview && !options.candidateContent) systemPrompt += window.ChatFiles.prompt(chat);
@@ -2880,6 +2881,7 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
       const groupReplyRound = messageTimestamp;
       let committedMessageCount = 0;
       let notificationShown = false;
+      let hasAssistantPhotoNotice = false;
       /** 用于兜底：从本轮的 thought_chain 中取第一个出现的群成员本名，缺 name 时优先用其补全 */
       let lastThoughtChainName = null;
 
@@ -3010,19 +3012,26 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
         lastResponseTimestamps.push(currentMessageTimestamp);
 
         if (msgData.type === 'ai_image') {
-          if (localStorage.getItem('novelai-enabled') === 'true') {
-            msgData.type = 'naiimag';
-            msgData.prompt = msgData.image_prompt || msgData.description || 'a beautiful scene';
-          } else if (localStorage.getItem('google-imagen-enabled') === 'true') {
-            msgData.type = 'googleimag';
-            msgData.prompt = msgData.image_prompt || msgData.description || 'a beautiful scene';
-          } else if (localStorage.getItem('openai-image-enabled') === 'true') {
-            msgData.type = 'openaiimag';
-            msgData.prompt = msgData.image_prompt || msgData.description || 'A beautiful scene';
+          const provider = window.CharacterImageReferences?.chatPhotoProvider() || 'ai_image';
+          if (provider !== 'ai_image') {
+            msgData.type = provider;
+            msgData.prompt = msgData.image_prompt || msgData.description ||
+              (provider === 'openaiimag' ? 'A beautiful scene' : 'a beautiful scene');
           }
         }
 
-        switch (msgData.type) {
+        let assistantPhoto;
+        if (['ai_image', 'naiimag', 'googleimag', 'openaiimag'].includes(msgData.type) && msgData.photo_subject) {
+          const prompt = msgData.prompt || msgData.image_prompt || msgData.description || 'a beautiful scene';
+          assistantPhoto = await window.CharacterImageReferences?.generateAssistantPhoto(
+            chat, msgData.photo_subject, msgData.type, prompt, traceApi('按角色回复尝试锁脸')
+          );
+          if (!state.chats[chatId]) return;
+        }
+
+        if (assistantPhoto?.image) {
+          aiMessage = {...baseMessage, ...assistantPhoto.image};
+        } else switch (msgData.type) {
           case 'send_file':
           case 'edit_file':
             aiMessage = await window.ChatFiles?.createAssistantFile(chat, msgData, baseMessage, filteredHistory);
@@ -3036,7 +3045,7 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
             if (!chat.settings.enableTodoList) continue;
 
             const todoContent = msgData.content;
-            const todoDate = msgData.date || new Date().toISOString().split('T')[0];
+            const todoDate = msgData.date || getTodoDateString(window.StoryTime?.now(chat) || new Date());
             const todoTime = msgData.time || '';
             const todoType = msgData.task_type || '日常';
 
@@ -3126,6 +3135,7 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
 
                 // 3. 记录账单
                 await db.userTransactions.add({
+                  ...window.StoryTime?.transaction(chat.id),
                   timestamp: Date.now(),
                   type: 'expense',
                   amount: price,
@@ -4695,7 +4705,7 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
               originalMsg.status = 'declined';
               originalMsg.responderId = msgData.actorId;
               originalMsg.responderName = msgData.name;
-              await processTransaction(originalMsg.amount, 'income', `转账退款-${chat.name}`);
+              await processTransaction(originalMsg.amount, 'income', `转账退款-${chat.name}`, chat.id);
               const refundMessage = {
                 role: 'assistant',
                 senderName: msgData.name || chat.name,
@@ -5008,10 +5018,7 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
               ...baseMessage,
               ...msgData
             };
-            if (typeof aiMessage.description === 'string') {
-              aiMessage.description = window.RemarkNames.generatedNarration(chat, aiMessage.description);
-            }
-            aiMessage.content = window.RemarkNames.offlineNarration(chat, aiMessage.content);
+            // 线下正文的视角由预设决定，独立旁白和系统事件在各自的分支校验姓名。
             if (![aiMessage.description, aiMessage.dialogue, aiMessage.content].some(text => typeof text === 'string' && text.trim())) continue;
             break;
 
@@ -5411,6 +5418,14 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
             break;
         }
 
+        if (assistantPhoto && aiMessage) {
+          if (assistantPhoto.failure) {
+            aiMessage.imageReferenceFailure = assistantPhoto.failure;
+            hasAssistantPhotoNotice = true;
+          }
+          isViewingThisChat = state.activeChatId === chatId &&
+            document.getElementById('chat-interface-screen').classList.contains('active');
+        }
         if (groupReply && aiMessage && !aiMessage.isHidden && aiMessage.type !== 'thought_chain_block' && aiMessage.type !== 'mcp_activity') {
           committedMessageCount++;
         }
@@ -5551,6 +5566,7 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
         }
         throw error;
       }
+      if (hasAssistantPhotoNotice) window.CharacterImageReferences?.showAssistantPhotoNotice(chatId);
       if (generatedTodoCount && state.activeChatId === chatId && document.getElementById('todo-list-screen')?.classList.contains('active')) {
         await window.renderTodoList();
       }

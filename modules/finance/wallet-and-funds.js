@@ -81,7 +81,7 @@
 
 // ========== 钱包交易处理（从 script.js 补充拆分，原第 60109~60165 行） ==========
 
-  async function processTransaction(amount, type, description) {
+  async function processTransaction(amount, type, description, chatId = null) {
     let safeAmount = parseFloat(amount);
     if (isNaN(safeAmount) || safeAmount <= 0) {
       console.error("记账失败：金额无效", amount);
@@ -110,6 +110,7 @@
       window.userBalance = wallet.balance;
 
       const transaction = {
+        ...window.StoryTime?.transaction(chatId),
         timestamp: Date.now(),
         type: type,
         amount: safeAmount,

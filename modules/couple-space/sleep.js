@@ -458,7 +458,7 @@ async function triggerAutoSleepPost(charId, phase, isTimer = false) {
       const newSleep = {
         id: 'sleep_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
         author: 'char',
-        sleepAt: getCoupleSpaceLocalDateKey() + 'T' + (sleepResult.sleepTime || '23:00') + ':00',
+        sleepAt: getCoupleSpaceLocalDateKey(window.StoryTime?.now(charId)) + 'T' + (sleepResult.sleepTime || '23:00') + ':00',
         wakeAt: null,
         duration: null,
         sleepNote: sleepResult.sleepNote,
@@ -468,7 +468,7 @@ async function triggerAutoSleepPost(charId, phase, isTimer = false) {
         wakeMood: null,
         quality: null,
         status: 'sleeping',
-        createdAt: Date.now(),
+        createdAt: +(window.StoryTime?.now(charId) || new Date()), realDates:{ createdAt:Date.now() },
         completedAt: null,
         hearts: { char: true },
         comments: []
@@ -494,7 +494,7 @@ async function triggerAutoSleepPost(charId, phase, isTimer = false) {
         if (Array.isArray(eventsResult)) {
           events = eventsResult.map(e => ({
             id: 'evt_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
-            time: new Date().toISOString(),
+            time: (window.StoryTime?.now(charId) || new Date()).toISOString(),
             type: e.type || 'dream',
             content: e.content || '',
             mood: e.mood || ''
@@ -509,12 +509,12 @@ async function triggerAutoSleepPost(charId, phase, isTimer = false) {
       const wakeResult = await generateCoupleSpaceSleepAi(chat, {
         charId, existingSleeps, sleepSettings: settings, phase: 'wake', currentSleep
       });
-      currentSleep.wakeAt = getCoupleSpaceLocalDateKey() + 'T' + (wakeResult.wakeTime || '07:00') + ':00';
+      currentSleep.wakeAt = getCoupleSpaceLocalDateKey(window.StoryTime?.now(charId)) + 'T' + (wakeResult.wakeTime || '07:00') + ':00';
       currentSleep.wakeNote = wakeResult.wakeNote;
       currentSleep.wakeMood = wakeResult.wakeMood;
       currentSleep.quality = wakeResult.quality;
       currentSleep.status = 'completed';
-      currentSleep.completedAt = Date.now();
+      currentSleep.completedAt = +(window.StoryTime?.now(charId) || new Date());
 
       // Calculate duration
       try {

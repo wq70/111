@@ -250,7 +250,7 @@ async function executeStructuredSummary(chat, messages, updateTimestamp = false)
     year: 'numeric', month: '2-digit', day: '2-digit',
     hour: '2-digit', minute: '2-digit', hour12: false
   });
-  const timeRangeStr = `${formatDateTime(startMsg.timestamp)} 至 ${formatDateTime(endMsg.timestamp)}`;
+  const timeRangeStr = `${formatDateTime(window.StoryTime?.message(startMsg) ?? startMsg.timestamp)} 至 ${formatDateTime(window.StoryTime?.message(endMsg) ?? endMsg.timestamp)}`;
 
   // 格式化对话历史
   const formattedHistory = messages.map(msg => {
@@ -457,7 +457,7 @@ async function handleExportLongTermMemory() {
     type = 'application/json';
   } else if (format === 'txt') {
     contentStr = chat.longTermMemory.map(mem => {
-      const time = new Date(mem.timestamp).toLocaleString('zh-CN', {
+      const time = new Date(mem.storyTime ?? mem.timestamp).toLocaleString('zh-CN', {
         year: 'numeric', month: '2-digit', day: '2-digit',
         hour: '2-digit', minute: '2-digit'
       });

@@ -61,7 +61,7 @@
     const head = `${title}\n\n导出时间：${new Date().toLocaleString('zh-CN')}\n记忆类型：${kind === 'all' ? '全部记忆' : kind === 'original' ? '原始长期记忆' : kind === 'structured' ? '结构化记忆' : '向量记忆'}\n\n`;
     if (kind === 'original') {
       const rows = (chat.longTermMemory || []).map((item, index) => {
-        const stamp = Number.isFinite(Number(item.timestamp)) ? new Date(Number(item.timestamp)).toLocaleString('zh-CN') : '时间未知';
+        const stamp = Number.isFinite(Number(item.storyTime ?? item.timestamp)) ? new Date(Number(item.storyTime ?? item.timestamp)).toLocaleString('zh-CN') : '时间未知';
         return `${index + 1}. [${stamp}]\n${item.content || ''}`;
       });
       const overview = window.normalMemoryManager?.active(chat) || [];

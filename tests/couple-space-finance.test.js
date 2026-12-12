@@ -179,6 +179,7 @@ function connectFinancePage(r) {
   };
   vm.createContext(page);
   const between = (start, end) => html.slice(html.indexOf(start), html.indexOf(end, html.indexOf(start)));
+  vm.runInContext(between('function coupleNow()', 'window.addEventListener'), page);
   vm.runInContext(between('function getFinItems()', '// --- Summary ---'), page);
   vm.runInContext(between('function saveFinItem()', 'function editCurrentFin()'), page);
   vm.runInContext(between('function deleteFinFromDetail()', 'function toggleFinHeart('), page);

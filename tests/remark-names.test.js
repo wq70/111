@@ -111,21 +111,21 @@ test('历史收款和退款按实际动作和角色本名进入上下文', () =>
   chat.settings.myNickname = '对话称呼';
   vm.runInContext(source('modules/chat-input.js'), context);
   const { formatChatTransferEvent, formatLegacyTransferNotice } = context.window;
-  assert.match(formatChatTransferEvent(chat, { role: 'user', isReceived: true, amount: 5 }), /林晓收下了白的转账/);
-  assert.match(formatChatTransferEvent(chat, { role: 'assistant', isReceived: true, amount: 5 }), /白收下了林晓的转账/);
+  assert.match(formatChatTransferEvent(chat, { role: 'user', isReceived: true, amount: 5 }), /林晓收取了白的转账/);
+  assert.match(formatChatTransferEvent(chat, { role: 'assistant', isReceived: true, amount: 5 }), /白收取了林晓的转账/);
   assert.match(formatChatTransferEvent(chat, { role: 'assistant', isRefund: true, amount: 5 }), /白退还了林晓的转账/);
-  assert.match(formatLegacyTransferNotice(chat, '[系统提示：你接受了"小白"的转账。]'), /林晓收下了白的转账/);
-  assert.match(formatLegacyTransferNotice(chat, '[系统提示：对方收下了白的转账。]'), /林晓收下了白的转账/);
+  assert.match(formatLegacyTransferNotice(chat, '[系统提示：你接受了"小白"的转账。]'), /林晓收取了白的转账/);
+  assert.match(formatLegacyTransferNotice(chat, '[系统提示：对方收下了白的转账。]'), /林晓收取了白的转账/);
 });
 
-test('转账缺少玩家本名时保留已知姓名和方向，不使用聊天称呼或代词', () => {
+test('单聊转账没填真名时用“你”，不使用聊天昵称或备注', () => {
   const { chat, context } = fixture();
   chat.settings.myRealName = '';
   chat.settings.myNickname = '宝宝';
   vm.runInContext(source('modules/chat-input.js'), context);
   const { formatChatTransferEvent } = context.window;
-  assert.match(formatChatTransferEvent(chat, { role: 'user', isReceived: true, amount: 5 }), /白的转账已收款/);
-  assert.match(formatChatTransferEvent(chat, { role: 'assistant', isReceived: true, amount: 5 }), /白收下了转账/);
+  assert.match(formatChatTransferEvent(chat, { role: 'user', isReceived: true, amount: 5 }), /你收取了白的转账/);
+  assert.match(formatChatTransferEvent(chat, { role: 'assistant', isReceived: true, amount: 5 }), /白收取了你的转账/);
   assert.doesNotMatch(formatChatTransferEvent(chat, { role: 'assistant', isReceived: true, amount: 5 }), /对方|宝宝|小白/);
 });
 
@@ -133,7 +133,10 @@ test('每个单聊单独取本名，旧拍一拍、领红包和明确指向用�
   const { chat, context, names } = fixture();
   context.state.qzoneSettings.nickname = '动态名字';
   const otherChat = { ...chat, settings: { myNickname: '聊天昵称' } };
-  assert.equal(names.participantNames(otherChat).user, '');
+  assert.equal(names.participantNames(otherChat).user, '你');
+  assert.doesNotMatch(names.narrationGuidance(otherChat), /你|聊天昵称/);
+  assert.equal(names.userNameNotice(otherChat, '', '领取了白的红包').content, '你领取了白的红包');
+  assert.equal(names.displayNotice({ role: 'system', type: 'pat_message', content: '领取了白的红包' }, otherChat), '你领取了白的红包');
   assert.equal(names.participantNames(chat).user, '林晓');
   assert.equal(names.participantNames({ ...otherChat, isGroup: true }).user, '动态名字');
   assert.match(names.narrationGuidance(chat), /"林晓"是本聊天中玩家的本名/);
@@ -142,7 +145,7 @@ test('每个单聊单独取本名，旧拍一拍、领红包和明确指向用�
   const pat = oldNotice('白拍了拍 的头');
   const claim = oldNotice('领取了白的红包');
   assert.equal(names.displayNotice(pat, chat), '白拍了拍林晓 的头');
-  assert.equal(names.displayNotice(pat, otherChat), pat.content);
+  assert.equal(names.displayNotice(pat, otherChat), '白拍了拍你 的头');
   assert.equal(names.displayNotice(claim, chat), '林晓领取了白的红包');
   assert.equal(names.displayNotice(oldNotice('拍了拍自己'), chat), '林晓拍了拍自己');
   assert.equal(names.displayNotice(oldNotice('白拍了拍第三个人'), chat), '白拍了拍第三个人');
@@ -155,10 +158,10 @@ test('每个单聊单独取本名，旧拍一拍、领红包和明确指向用�
   assert.equal(names.displayNotice(freshPat, chat), '白拍了拍小安');
   assert.equal(names.displayNarration({ content: '白叫住了林晓。', narrationTemplate: '{{char}}叫住了{{user}}。' }, chat), '白叫住了小安。');
   chat.settings.myRealName = '';
-  assert.equal(names.displayNotice(freshPat, chat), '白拍了拍');
+  assert.equal(names.displayNotice(freshPat, chat), '白拍了拍你');
 });
 
-test('群聊提示按成员身份取本名，旁白拒绝用别名和代称替代本名', () => {
+test('群聊事件按成员身份取本名，剧情旁白保留昵称和代词', () => {
   const { chat, context, names } = fixture();
   context.window.state = context.state;
   vm.runInContext(source('modules/character/identity.js'), context);
@@ -168,13 +171,90 @@ test('群聊提示按成员身份取本名，旁白拒绝用别名和代称替�
     { id: 'b', originalName: '陈川', groupNickname: '小陈' }
   ] };
   assert.match(names.narrationGuidance(group), /"林晓"、"白"、"陈川"/);
-  assert.match(context.window.formatChatTransferEvent(group, { role: 'assistant', senderId: 'b', senderName: '小白', receiverName: '我', isReceived: true, amount: 5 }), /陈川收下了林晓的转账/);
-  assert.equal(names.generatedNarration(group, '陈川拍了拍对方。'), '');
-  assert.equal(names.generatedNarration(group, '*陈川拍了拍对方。*'), '');
-  assert.equal(names.generatedNarration(group, 'Chen patted the other person.'), '');
-  assert.equal(names.generatedNarration(group, '小陈拍了拍林晓。'), '');
+  assert.match(context.window.formatChatTransferEvent(group, { role: 'assistant', senderId: 'b', senderName: '小白', receiverName: '我', isReceived: true, amount: 5 }), /陈川收取了林晓的转账/);
+  assert.equal(names.generatedNarration(group, '陈川拍了拍对方。'), '陈川拍了拍对方。');
+  assert.equal(names.generatedNarration(group, '*陈川拍了拍对方。*'), '*陈川拍了拍对方。*');
+  assert.equal(names.generatedNarration(group, 'Chen patted the other person.'), 'Chen patted the other person.');
+  assert.equal(names.generatedNarration(group, '小陈拍了拍林晓。'), '小陈拍了拍林晓。');
   assert.equal(names.generatedNarration(group, '陈川拍了拍{{user}}。'), '陈川拍了拍林晓。');
-  assert.equal(names.offlineNarration(group, '陈川拍了拍对方。「我回来了。」'), '「我回来了。」');
+  assert.doesNotMatch(names.narrationGuidance(group), /第三人称|不使用|姓名规则/);
+});
+
+test('线上和线下单聊旁白只替换显式姓名变量，不筛掉正文', () => {
+  const { chat, names } = fixture();
+  chat.settings.myNickname = '宝宝';
+  for (const offline of [true, false]) {
+    chat.settings.isOfflineMode = offline;
+    for (const user of ['林晓', '']) {
+      chat.settings.myRealName = user;
+      assert.doesNotMatch(names.narrationGuidance(chat), /姓名规则|第三人称|不使用/);
+      for (const content of ['我推开了门。', '他看向你。', '小白叫我宝宝。', '她笑了。\n“回家吧。”']) {
+        assert.equal(names.generatedNarration(chat, content), content);
+      }
+      assert.equal(names.generatedNarration(chat, '{{char}}看向{{user}}。'), '白看向' + (user || '你') + '。');
+      for (const invalid of ['  ', null, {}]) assert.equal(names.generatedNarration(chat, invalid), '');
+    }
+  }
+});
+
+test('线下单聊和群聊只保留身份信息，普通和生图回复均不强制正文人称', () => {
+  const { chat, names } = fixture();
+  chat.settings.isOfflineMode = true;
+  for (const isGroup of [false, true]) {
+    const guidance = names.narrationGuidance({ ...chat, isGroup });
+    assert.match(guidance, /林晓/);
+    assert.doesNotMatch(guidance, /第三人称|不使用|姓名规则/);
+  }
+  const prompt = source('src/js-bundles/trigger-response/prompt-context.jsfrag');
+  assert.doesNotMatch(prompt, /星号外的动作和心理描写用第三人称本名/);
+});
+
+test('线下整段描写与独立旁白都保留换行、昵称和代词', () => {
+  const { chat, context } = fixture();
+  chat.settings.isOfflineMode = true;
+  vm.runInContext(source('modules/ai/response-parser.js'), context);
+  const bundle = source('modules/ai/trigger-response.js');
+  const cases = ['offline_text', 'narration', 'system_message'].map(type => {
+    const start = bundle.indexOf("case '" + type + "':");
+    assert.ok(start >= 0);
+    const end = bundle.indexOf("case '", start + 6);
+    return bundle.slice(start, end);
+  }).join('\n');
+  const processReply = vm.runInContext(`raw => {
+    const baseMessage = { role: 'assistant' }, out = [];
+    let messageTimestamp = 1;
+    const actions = chat.isGroup ? parseGroupChatReply(raw, chat).messages : parseAiResponse(raw);
+    for (const msgData of actions) {
+      let aiMessage;
+      switch (msgData.type) { ${cases} }
+      if (aiMessage) out.push(aiMessage);
+    }
+    return out;
+  }`, context);
+  const texts = [
+    '秋雨停了。\n\n你提笔写下『好』，他看向你。\n“回去吧。”\n她点点头。「好。」',
+    '我看着小白走到对方面前。\n\n*他会怎么想？*',
+    '你推门进来。\n我抬起头。'
+  ];
+  for (const isGroup of [false, true]) {
+    chat.isGroup = isGroup;
+    chat.members = [{ id: 'a', originalName: '白', groupNickname: '小白' }];
+    const offline = { type: 'offline_text', name: '白' };
+    for (const content of texts) {
+      const result = processReply(JSON.stringify([{ ...offline, content }]));
+      assert.equal(result.length, 1);
+      assert.equal(result[0].content, content);
+    }
+    const [legacy] = processReply(JSON.stringify([{ ...offline, description: texts[2], dialogue: '我在。' }]));
+    assert.equal(legacy.description, texts[2]);
+    assert.equal(legacy.dialogue, '我在。');
+    assert.equal(processReply(JSON.stringify([{ ...offline, content: '  ' }])).length, 0);
+  }
+  chat.isGroup = false;
+  for (const type of ['narration', 'system_message']) {
+    assert.equal(processReply(JSON.stringify([{ type, content: '他看向你。' }]))[0].content, '他看向你。');
+    assert.equal(processReply(JSON.stringify([{ type, content: '白看向林晓。' }]))[0].content, '白看向林晓。');
+  }
 });
 
 test('角色只收取玩家发来的转账，实时卡片与存入历史的收款方向一致', async () => {
@@ -198,8 +278,8 @@ test('角色只收取玩家发来的转账，实时卡片与存入历史的收�
   })()`, context);
   assert.equal(incoming.status, undefined);
   assert.equal(original.status, 'accepted');
-  assert.equal(note.textContent, '白收下了林晓的转账');
-  assert.match(context.window.formatChatTransferEvent(chat, result), /白收下了林晓的转账/);
+  assert.equal(note.textContent, '白收取了林晓的转账');
+  assert.match(context.window.formatChatTransferEvent(chat, result), /白收取了林晓的转账/);
 });
 
 test('实际线上与线下消息转换将备注事件移入系统上下文，保留普通用户发言', () => {

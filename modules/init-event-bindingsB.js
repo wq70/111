@@ -2595,35 +2595,9 @@ window.initEventBindingsB = function(state, db) {
 
 
       const filteredItems = allFavoriteItems.filter(item => {
-        let contentToSearch = '';
-        let authorToSearch = '';
-
-        if (item.type === 'qzone_post') {
-          const post = item.content;
-          contentToSearch += (post.publicText || '') + ' ' + (post.content || '');
-          if (post.authorId === 'user') {
-            authorToSearch = state.qzoneSettings.nickname;
-          } else if (state.chats[post.authorId]) {
-            authorToSearch = state.chats[post.authorId].name;
-          }
-        } else if (item.type === 'chat_message') {
-          const msg = item.content;
-          if (typeof msg.content === 'string') {
-            contentToSearch = msg.content;
-          }
-          const chat = state.chats[item.chatId];
-          if (chat) {
-            if (msg.role === 'user') {
-              authorToSearch = chat.isGroup ? (chat.settings.myNickname || '我') : '我';
-            } else {
-              authorToSearch = chat.isGroup ? msg.senderName : chat.name;
-            }
-          }
-        }
-
-
-        return contentToSearch.toLowerCase().includes(searchTerm) ||
-          authorToSearch.toLowerCase().includes(searchTerm);
+        const { content, publicText, title } = item.content;
+        return [content, publicText, title, window.getFavoriteAuthor(item).name]
+          .some(value => typeof value === 'string' && value.toLowerCase().includes(searchTerm));
       });
 
       displayFilteredFavorites(filteredItems);
@@ -2725,7 +2699,7 @@ window.initEventBindingsB = function(state, db) {
 
       if (target.tagName === 'IMG' && target.dataset.hiddenText) {
         const hiddenText = target.dataset.hiddenText;
-        showCustomAlert("图片内容", hiddenText.replace(/<br>/g, '\n'));
+        showCustomAlert('图片内容', escapeHTML(hiddenText.replace(/<br>/g, '\n')).replace(/\n/g, '<br>'));
         return;
       }
 
@@ -3648,7 +3622,6 @@ window.initEventBindingsB = function(state, db) {
 
 
 
-    document.getElementById('theme-toggle-switch').addEventListener('change', toggleTheme);
     document.getElementById('detach-status-bar-switch').addEventListener('change', (e) => {
       applyDetachStatusBarMode(e.target.checked);
     });

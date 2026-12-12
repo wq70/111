@@ -126,6 +126,21 @@ test('候选使用聊天快照、原回复参考和临时指导，不写入角�
   assert.match(item.content, /早点休息/); assert.deepEqual(chat, original);
   assert.equal(c.db.chats.rows.size, 0);
 });
+test('候选允许线下正文和独立旁白使用代词，拒绝无效内容', () => {
+  for (const group of [false, true]) {
+    const { c, g, chat } = fixture(group);
+    chat.settings.isOfflineMode = true;
+    vm.runInContext(fs.readFileSync(path.join(root, 'modules/chat/remark-names.js'), 'utf8'), c);
+    const validate = action => g.validateCandidate(JSON.stringify([{ type: 'offline_text', name: '甲', ...action }]), chat);
+    const text = '我回头望着你。\n\n他站在门边。';
+    assert.equal(validate({ content: text })[0].content, text);
+    assert.equal(validate({ description: text, dialogue: '走吧。' })[0].description, text);
+    assert.equal(validate({ type: 'narration', content: text })[0].content, text);
+    assert.throws(() => validate({ type: 'narration', content: '  ' }), /候选/);
+    assert.throws(() => validate({ content: '  ' }), /候选/);
+    assert.throws(() => validate({ content: { text }, description: text }), /候选/);
+  }
+});
 test('候选不执行转账、动态、工具和未知角色行动', () => {
   const { g, chat } = fixture(true);
   for (const type of ['transfer', 'qzone_post', 'send_group_message', 'openaiimag', 'change_name']) assert.throws(() => g.validateCandidate(JSON.stringify([{ type, name: '甲', content: '行动' }]), chat), /非回复行动/);

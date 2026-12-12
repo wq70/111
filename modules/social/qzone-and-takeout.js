@@ -813,7 +813,7 @@
 
     if (choice === 'paid') {
       if (typeof processTransaction === 'function') {
-        const success = await processTransaction(originalMessage.amount, 'expense', `帮付外卖-${originalMessage.senderName}`);
+        const success = await processTransaction(originalMessage.amount, 'expense', `帮付外卖-${originalMessage.senderName}`, chat.id);
         if (!success) return; // 余额不足，不改变状态，直接返回
       }
 

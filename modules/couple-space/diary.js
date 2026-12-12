@@ -180,7 +180,8 @@ async function buildDiaryAiContext(chat) {
   let currentTime = '';
   try {
     const tz = chat.settings.timeZone || 'Asia/Shanghai';
-    currentTime = new Date().toLocaleString('zh-CN', { timeZone: tz, dateStyle: 'full', timeStyle: 'short' });
+    const clock = window.MemoryWorldTime?.clock(chat);
+    currentTime = clock?.enabled ? window.MemoryWorldTime.format(clock.time,clock.timeZone) : new Date().toLocaleString('zh-CN', { timeZone: tz, dateStyle: 'full', timeStyle: 'short' });
   } catch(e) {
     currentTime = new Date().toLocaleString('zh-CN');
   }
@@ -194,7 +195,7 @@ async function buildDiaryAiContext(chat) {
   try {
     const annivs = JSON.parse(localStorage.getItem('coupleAnniv_' + chat.id) || '[]');
     if (annivs.length > 0) {
-      const now = new Date(); now.setHours(0,0,0,0);
+      const now = window.StoryTime?.now(chat) || new Date(); now.setHours(0,0,0,0);
       const todayItems = [];
       const upcomingItems = [];
       const allItems = [];
@@ -395,7 +396,7 @@ async function buildDiaryAiContext(chat) {
   try {
     const finItems = JSON.parse(localStorage.getItem('coupleFinance_' + chat.id) || '[]');
     if (finItems.length > 0) {
-      const now = new Date();
+      const now = window.StoryTime?.now(chat) || new Date();
       const thisMonth = finItems.filter(i => {
         const d = new Date(i.date || i.createdAt);
         return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
@@ -700,7 +701,7 @@ async function triggerAutoDiaryWrite(charId, isTimer = false) {
       title: result.title || '无题',
       content: result.content || '',
       mood: result.mood || '',
-      timestamp: Date.now(),
+      timestamp: +(window.StoryTime?.now(charId) || new Date()), realDates:{ timestamp:Date.now() },
       comments: []
     };
 

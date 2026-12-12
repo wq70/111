@@ -338,7 +338,7 @@ async function triggerAutoAlbumPost(charId, isTimer = false) {
     const newPhoto = {
       id: 'ap_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
       author: 'char',
-      timestamp: Date.now(),
+      timestamp: +(window.StoryTime?.now(charId) || new Date()), realDates:{ timestamp:Date.now() },
       description: result.description,
       imageData: imageData,
       type: imageData ? 'ai_gen' : 'text',

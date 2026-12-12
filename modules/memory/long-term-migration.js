@@ -22,6 +22,7 @@
       const addedMemory = {
         content: content.trim(),
         timestamp: Date.now(),
+        ...window.StoryTime?.stamp(targetChatForMemory),
         source: 'manual'
       };
       targetChatForMemory.longTermMemory.push(addedMemory);
@@ -39,6 +40,7 @@
     const memory = authorChat.longTermMemory[memoryIndex];
     const newContent = await showCustomPrompt('编辑记忆', '请修改记忆要点：', memory.content, 'textarea');
     if (newContent && newContent.trim()) {
+      if (memory.content!==newContent.trim()) memory.bodyEdited = true;
       memory.content = newContent.trim();
       await db.chats.put(authorChat);
       renderLongTermMemoryList();
@@ -132,7 +134,7 @@
         updateProgress(batchIndex + 1, totalBatches, totalEntriesExtracted);
 
         const formattedMemories = batchMemories.map((mem, index) => {
-          const date = new Date(mem.timestamp);
+          const date = new Date(mem.storyTime ?? mem.timestamp);
           const dateStr = date.toLocaleString('zh-CN', {
             year: 'numeric', month: '2-digit', day: '2-digit',
             hour: '2-digit', minute: '2-digit', hour12: false

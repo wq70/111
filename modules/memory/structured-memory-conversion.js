@@ -75,7 +75,7 @@ async function convertLongTermMemoryToStructured(chatId) {
 
       // 格式化当前批次的记忆
       const formattedMemories = batchMemories.map((mem, index) => {
-        const date = new Date(mem.timestamp);
+        const date = new Date(mem.storyTime ?? mem.timestamp);
         const dateStr = date.toLocaleString('zh-CN', {
           year: 'numeric', month: '2-digit', day: '2-digit',
           hour: '2-digit', minute: '2-digit', hour12: false
@@ -208,7 +208,7 @@ async function triggerStructuredMemorySummary(chatId, forceUpdate = false) {
     year: 'numeric', month: '2-digit', day: '2-digit',
     hour: '2-digit', minute: '2-digit', hour12: false
   });
-  const timeRangeStr = `${formatDateTime(startMsg.timestamp)} 至 ${formatDateTime(endMsg.timestamp)}`;
+  const timeRangeStr = `${formatDateTime(window.StoryTime?.message(startMsg) ?? startMsg.timestamp)} 至 ${formatDateTime(window.StoryTime?.message(endMsg) ?? endMsg.timestamp)}`;
 
   // 格式化对话历史
   const formattedHistory = messagesToSummarize.map(msg => {

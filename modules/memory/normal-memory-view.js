@@ -82,7 +82,7 @@
     const map = manager.sources(chat);
     return `<details class="nm-sources"><summary>查看依据 · ${entry.sourceRefs.length}条${entry.note ? ` · ${escape(entry.note)}` : ''}</summary>${entry.sourceRefs.map(ref => {
       const source = map.get(ref.id);
-      return `<div class="nm-source"><span class="nm-muted">保存于 ${escape(manager.date(source?.timestamp))}${!source || manager.fingerprint(source) !== ref.signature ? ' · 来源已失效' : ''}</span><p>${escape(source?.content || '来源已删除')}</p>${(entry.evidence || []).filter(e => e.sourceId === ref.id).map(e => `<blockquote>${escape(e.quote)}<span class="nm-muted">${e.kind === 'message' ? '原聊天引用' : '总结原文'}</span></blockquote>`).join('')}</div>`;
+      return `<div class="nm-source"><span class="nm-muted">保存于 ${escape(manager.date(source?.storyTime ?? source?.timestamp))}${!source || manager.fingerprint(source) !== ref.signature ? ' · 来源已失效' : ''}</span><p>${escape(source?.content || '来源已删除')}</p>${(entry.evidence || []).filter(e => e.sourceId === ref.id).map(e => `<blockquote>${escape(e.quote)}<span class="nm-muted">${e.kind === 'message' ? '原聊天引用' : '总结原文'}</span></blockquote>`).join('')}</div>`;
     }).join('')}</details>`;
   }
   function entryCard(entry, chat, proposal) {
@@ -91,7 +91,7 @@
   }
   function sourceChoices(chat, selected, attr = 'source') {
     const memories = chat.longTermMemory || [];
-    return memories.map((m, index) => `<label class="nm-source-choice"><input type="checkbox" data-${attr}="${escape(m.normalMemoryId)}" ${selected.has(m.normalMemoryId) ? 'checked' : ''}><span><span class="nm-muted">${index + 1} · 保存于 ${escape(manager.date(m.timestamp))}</span><span class="nm-text">${escape(m.content)}</span></span></label>`).join('') || '<p class="nm-muted">没有历史记忆。</p>';
+    return memories.map((m, index) => `<label class="nm-source-choice"><input type="checkbox" data-${attr}="${escape(m.normalMemoryId)}" ${selected.has(m.normalMemoryId) ? 'checked' : ''}><span><span class="nm-muted">${index + 1} · 保存于 ${escape(manager.date(m.storyTime ?? m.timestamp))}</span><span class="nm-text">${escape(m.content)}</span></span></label>`).join('') || '<p class="nm-muted">没有历史记忆。</p>';
   }
   function render() {
     if (!panel) return;

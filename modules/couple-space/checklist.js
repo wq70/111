@@ -347,7 +347,7 @@ async function triggerAutoChecklistRecommend(charId, isTimer = false) {
       done: false,
       doneAt: null,
       author: 'char',
-      createdAt: Date.now(),
+      createdAt: +(window.StoryTime?.now(charId) || new Date()), realDates:{ createdAt:Date.now() },
       doneNote: '',
       hearts: { char: true },
       comments: []

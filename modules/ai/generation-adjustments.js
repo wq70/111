@@ -364,14 +364,8 @@
     if (new TextEncoder().encode(request.data.body).byteLength > 512 * 1024) {
       throw new Error('讨论参考内容太长，请减少所选轮次或参考消息数后重试。');
     }
-    const requestController = new AbortController();
-    const stop = () => requestController.abort();
-    if (signal?.aborted) stop();
-    else signal?.addEventListener('abort', stop, { once: true });
-    let timedOut = false;
-    const timer = setTimeout(() => { timedOut = true; stop(); }, 120000);
     try {
-      const response = await fetch(request.url, { apiTrace: globalThis.ApiCallInspector?.step(null, "按要求分析或讨论回复", { path: "聊天 → 和模型沟通", chat, trigger: '发送讨论指令', target: { id: session.id, type: '讨论编号' } }), ...request.data, signal: requestController.signal });
+      const response = await fetch(request.url, { apiTrace: globalThis.ApiCallInspector?.step(null, "按要求分析或讨论回复", { path: "聊天 → 和模型沟通", chat, trigger: '发送讨论指令', target: { id: session.id, type: '讨论编号' } }), ...request.data, signal });
       if (!response.ok) {
         const data = await readDiscussionResponse(response).catch(() => ({}));
         throw new Error(data?.error?.message || data?.message || `API 返回 ${response.status}`);
@@ -382,12 +376,8 @@
       if (content.length > 64000) throw new Error('模型回复太长，请让模型缩短后重试。');
       return content.trim();
     } catch (error) {
-      if (timedOut) throw new Error('模型响应超时，可以重试上次消息。');
       if (signal?.aborted) throw new DOMException('已停止', 'AbortError');
       throw error;
-    } finally {
-      clearTimeout(timer);
-      signal?.removeEventListener('abort', stop);
     }
   }
   function validateCandidate(content, chat) {
@@ -402,12 +392,17 @@
       throw new Error('候选包含未识别的发言角色，请重新生成。');
     }
     if (actions.some(a => a.speakerType === 'pet')) throw new Error('候选包含宠物发言；请只调整当前角色的回复。');
-    if (actions.some(action => {
-      if (action.type === 'narration') return !window.RemarkNames.generatedNarration(chat, action.content);
-      if (action.type !== 'offline_text') return false;
-      return (action.description && !window.RemarkNames.generatedNarration(chat, action.description))
-        || (action.content && (typeof action.content !== 'string' || !window.RemarkNames.offlineNarration(chat, action.content).trim()));
-    })) throw new Error('候选旁白中的姓名需要修正，请重新生成。');
+    for (const action of actions) {
+      if (action.type !== 'offline_text') continue;
+      const fields = action.content ? [action.content] : [action.dialogue, action.description];
+      if (!fields.some(text => typeof text === 'string' && text.trim()) ||
+          fields.some(text => text != null && typeof text !== 'string')) {
+        throw new Error('候选没有有效的线下正文。');
+      }
+    }
+    if (actions.some(action => action.type === 'narration' && !window.RemarkNames.generatedNarration(chat, action.content))) {
+      throw new Error('候选没有有效的旁白内容。');
+    }
     return actions;
   }
   async function candidate(chat, session, signal) {

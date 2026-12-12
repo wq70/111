@@ -107,7 +107,7 @@
       const showEditor = (text, onSave, placeholder, addingStructured = false) => {
         panel.querySelector('.gm-editor')?.remove();
         const editor = document.createElement('form'); editor.className = 'gm-editor';
-        const now = new Date(), today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        const now = window.StoryTime?.now(chat) || new Date(), today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
         editor.innerHTML = `${addingStructured ? `<label>记忆分类<select data-category><option value="E">事件</option><option value="F">偏好／事实</option><option value="D">决定</option><option value="P">计划</option><option value="R">关系变化</option><option value="M">情绪</option></select></label><label>事件日期<input data-date type="date" value="${today}" required></label>` : ''}<label>记忆正文<textarea rows="10" required placeholder="${escape(placeholder || '')}">${escape(text || '')}</textarea></label><div class="gm-actions"><button type="submit">保存记忆</button><button type="button" data-cancel>取消</button></div><p role="status"></p>`;
         panel.querySelector('.gm-memories').prepend(editor);
         editor.querySelector('[data-cancel]').onclick = () => editor.remove();
@@ -133,7 +133,7 @@
       source.onchange = showRange; showRange();
       const rangeNote = () => {
         const start = all[Number(panel.querySelector('#gm-start').value) - 1], end = all[Number(panel.querySelector('#gm-end').value) - 1];
-        panel.querySelector('#gm-range-note').textContent = start && end ? `${new Date(start.timestamp).toLocaleString('zh-CN')} 至 ${new Date(end.timestamp).toLocaleString('zh-CN')}` : '请填写有效的起止位置';
+        panel.querySelector('#gm-range-note').textContent = start && end ? `${new Date(window.StoryTime?.message(start) ?? start.timestamp).toLocaleString('zh-CN')} 至 ${new Date(window.StoryTime?.message(end) ?? end.timestamp).toLocaleString('zh-CN')}` : '请填写有效的起止位置';
       };
       panel.querySelector('#gm-start').oninput = panel.querySelector('#gm-end').oninput = rangeNote; rangeNote();
       panel.querySelector('[data-stop]').onclick = () => { gm().stop(chat); status = '正在停止；此前保存的批次保留。'; panel.querySelector('[role=status]').textContent = status; };

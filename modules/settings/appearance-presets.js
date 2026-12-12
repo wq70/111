@@ -32,7 +32,7 @@
       chatHeaderButtonsOrder: state.globalSettings.chatHeaderButtonsOrder,
       chatSelectionButtonsOrder: state.globalSettings.chatSelectionButtonsOrder,
       messageActionsOrder: state.globalSettings.messageActionsOrder,
-      theme: localStorage.getItem('ephone-theme') || 'light',
+      ...window.EPhoneNight.settings(),
       showStatusBar: state.globalSettings.showStatusBar,
       notificationSoundUrl: state.globalSettings.notificationSoundUrl,
       widgetData: state.globalSettings.widgetData
@@ -85,7 +85,7 @@
       state.globalSettings.cphoneAppIcons = mergedCPhoneIcons;
       state.globalSettings.myphoneAppIcons = mergedMyPhoneIcons;
 
-      applyTheme(data.theme || 'light');
+      applyTheme(data.theme || 'system', data.nightOptions || {});
       await db.globalSettings.put(state.globalSettings);
 
       applyGlobalWallpaper();
@@ -128,7 +128,7 @@
       chatHeaderButtonsOrder: state.globalSettings.chatHeaderButtonsOrder,
       chatSelectionButtonsOrder: state.globalSettings.chatSelectionButtonsOrder,
       messageActionsOrder: state.globalSettings.messageActionsOrder,
-      theme: localStorage.getItem('ephone-theme') || 'light',
+      ...window.EPhoneNight.settings(),
       showStatusBar: state.globalSettings.showStatusBar,
       notificationSoundUrl: state.globalSettings.notificationSoundUrl,
       widgetData: state.globalSettings.widgetData

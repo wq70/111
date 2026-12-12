@@ -397,7 +397,7 @@ function loadMoreMemories() {
       item.className = 'favorite-item-card';
       item.style.cursor = 'default';
 
-      const date = new Date(memory.timestamp);
+      const date = new Date(memory.storyTime ?? memory.timestamp);
       const dateString = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
       const avatarUrl = memory.authorAvatar || defaultAvatar;
 
@@ -481,6 +481,7 @@ async function handleAddManualMemory() {
     const addedMemory = {
       content: content.trim(),
       timestamp: Date.now(),
+      ...window.StoryTime?.stamp(targetChatForMemory),
       source: 'manual'
     };
     targetChatForMemory.longTermMemory.push(addedMemory);
@@ -500,6 +501,7 @@ async function handleEditMemory(authorChatId, memoryTimestamp, normalMemoryId = 
   const memory = authorChat.longTermMemory[memoryIndex];
   const newContent = await showCustomPrompt('编辑记忆', '请修改记忆要点：', memory.content, 'textarea');
   if (newContent && newContent.trim()) {
+    if (memory.content !== newContent.trim()) memory.bodyEdited = true;
     memory.content = newContent.trim();
     await db.chats.put(authorChat);
     renderLongTermMemoryList();

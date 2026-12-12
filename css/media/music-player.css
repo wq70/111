@@ -1724,6 +1724,134 @@
                padding: 0 4px;
            }
 
+           .favorites-header-actions {
+               display: flex;
+               align-items: center;
+               gap: 6px;
+               margin-left: auto;
+           }
+
+           #favorites-transfer-btn {
+               width: auto;
+               min-height: 44px;
+               padding: 0 4px;
+               border: 0;
+               background: none;
+               font: inherit;
+               font-size: 13px;
+               white-space: nowrap;
+           }
+
+           #favorites-view.selection-mode #favorites-transfer-btn {
+               visibility: hidden;
+           }
+
+           @media (max-width: 360px) {
+               #favorites-view > .header {
+                   display: grid;
+                   grid-template-columns: minmax(26px, 1fr) auto minmax(max-content, 1fr);
+                   gap: 6px;
+                   padding-right: 12px;
+                   padding-left: 12px;
+               }
+
+               #favorites-view .header > .favorites-title {
+                   position: static;
+                   max-width: none;
+                   transform: none;
+               }
+           }
+
+           #favorites-transfer-dialog {
+               position: fixed;
+               inset: 0;
+               box-sizing: border-box;
+               width: min(280px, calc(100% - 32px));
+               max-height: calc(100% - 32px);
+               margin: auto;
+               padding: 0;
+               border: 0;
+               border-radius: 14px;
+               background: var(--secondary-bg);
+               color: var(--text-primary);
+               box-shadow: 0 4px 20px rgba(0, 0, 0, .2);
+               text-align: center;
+           }
+
+           #favorites-transfer-dialog::backdrop {
+               background: rgba(0, 0, 0, .5);
+           }
+
+           #favorites-transfer-title {
+               margin: 0;
+               padding: 16px;
+               font-size: 17px;
+               font-weight: 600;
+           }
+
+           #favorites-transfer-dialog p {
+               margin: 0;
+               padding: 0 16px 16px;
+               font-size: 14px;
+               line-height: 1.5;
+               overflow-wrap: anywhere;
+           }
+
+           #favorites-transfer-dialog button {
+               min-height: 44px;
+               padding: 10px 8px;
+               border: 0;
+               background: none;
+               color: var(--accent-color);
+               font: inherit;
+               cursor: pointer;
+           }
+
+           #phone-screen.dark-mode #favorites-transfer-dialog button {
+               color: #80baff;
+           }
+
+           #favorites-transfer-dialog button:disabled {
+               opacity: .55;
+               cursor: default;
+           }
+
+           #favorites-transfer-dialog .favorites-transfer-primary {
+               font-weight: 600;
+           }
+
+           #favorites-transfer-dialog .favorites-transfer-choices button {
+               display: block;
+               width: 100%;
+               border-top: 1px solid var(--border-color);
+           }
+
+           .favorites-transfer-actions {
+               display: flex;
+               border-top: 1px solid var(--border-color);
+           }
+
+           .favorites-transfer-actions button {
+               flex: 1;
+           }
+
+           #favorites-transfer-dialog .favorites-transfer-actions button + button {
+               border-inline-start: 1px solid var(--border-color);
+           }
+
+           #favorites-transfer-dialog #favorites-transfer-error {
+               padding: 10px 16px;
+               border-top: 1px solid var(--border-color);
+           }
+
+           .fav-card-content audio,
+           .fav-card-content video {
+               display: block;
+               width: 100%;
+               max-height: 340px;
+               margin-top: 8px;
+           }
+
            #favorites-list {
                flex-grow: 1;
                overflow-y: auto;

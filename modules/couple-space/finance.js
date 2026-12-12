@@ -382,9 +382,9 @@ async function triggerAutoFinancePost(charId, isTimer = false) {
       category: result.category || '',
       title: result.title || '',
       note: result.note || '',
-      date: getCoupleSpaceLocalDateKey(),
+      date: getCoupleSpaceLocalDateKey(globalThis.StoryTime?.now(charId)),
       author: 'char',
-      createdAt: Date.now(),
+      createdAt: +(globalThis.StoryTime?.now(charId) || new Date()), realDates:{ createdAt:Date.now() },
       hearts: { char: true },
       comments: []
     };

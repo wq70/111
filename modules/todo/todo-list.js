@@ -49,7 +49,7 @@
   function characterTodoChatContext(chat) {
     const { auto, manual } = characterTodoSettings(chat);
     if (!auto && !manual) return { date: '', prompt: '' };
-    const date = getTodoDateString(new Date());
+    const date = getTodoDateString(window.StoryTime?.now(chat) || new Date());
     const todos = characterTodosForDate(chat, date);
     if (todos.length) {
       const today = todos.slice(0, 4).map(todo => `${todo.time} ${String(todo.content).slice(0, 100)}${todo.status === 'completed' ? '（已完成）' : ''}`);
@@ -156,7 +156,7 @@
 
   async function openTodoList() {
     if (!state.activeChatId) return;
-    currentTodoDate = new Date();
+    currentTodoDate = window.StoryTime?.now(state.activeChatId) || new Date();
     updateTodoDateDisplay();
     await renderTodoList();
     showScreen('todo-list-screen');
@@ -168,7 +168,7 @@
 
   function updateTodoDateDisplay() {
     const displayEl = document.getElementById('todo-current-date-display');
-    const now = new Date();
+    const now = window.StoryTime?.now(state.activeChatId) || new Date();
     const dateStr = getTodoDateString(currentTodoDate);
     const todayStr = getTodoDateString(now);
     if (dateStr === todayStr) {
@@ -304,7 +304,7 @@
     if (!chat.todoList) chat.todoList = [];
     if (editingTodoId) {
       const todo = chat.todoList.find(t => t.id === editingTodoId);
-      if (todo) { todo.content = content; todo.date = date; todo.time = time; todo.type = type; }
+      if (todo) { if (todo.date!==date || todo.time!==time) todo.storyManual=true; todo.content = content; todo.date = date; todo.time = time; todo.type = type; }
     } else {
       chat.todoList.push({ id: Date.now(), content, date, time, type, status: 'pending', creator: 'user', timestamp: Date.now() });
     }

@@ -22,7 +22,7 @@ async function handleCoupleSpaceLetterAiRequest(data) {
     const result = await generateCoupleSpaceLetterAi(chat, data);
     if (localStorage.getItem('coupleSpaceLastId') !== data.charId || !iframe.src.includes(COUPLE_SPACE_IFRAME_PATH)) {
       const letters = JSON.parse(localStorage.getItem('coupleLetters_' + data.charId) || '[]');
-      letters.push(createCoupleSpaceLetterItem(result));
+      letters.push(createCoupleSpaceLetterItem(result,null,data.charId));
       localStorage.setItem('coupleLetters_' + data.charId, JSON.stringify(letters));
       return;
     }
@@ -51,7 +51,7 @@ async function handleCoupleSpaceLetterReplyRequest(data) {
     const result = await generateCoupleSpaceLetterReply(chat, data);
     if (localStorage.getItem('coupleSpaceLastId') !== data.charId || !iframe.src.includes(COUPLE_SPACE_IFRAME_PATH)) {
       const letters = JSON.parse(localStorage.getItem('coupleLetters_' + data.charId) || '[]');
-      letters.push(createCoupleSpaceLetterItem(result, data.letterId || null));
+      letters.push(createCoupleSpaceLetterItem(result, data.letterId || null,data.charId));
       localStorage.setItem('coupleLetters_' + data.charId, JSON.stringify(letters));
       return;
     }
@@ -405,7 +405,7 @@ async function triggerAutoLetterPost(charId, isTimer = false) {
       replyTo: null,
       read: false,
       readAt: null,
-      createdAt: Date.now(),
+      createdAt: +(window.StoryTime?.now(charId) || new Date()), realDates:{ createdAt:Date.now() },
       hearts: { char: true },
       comments: []
     };
@@ -420,7 +420,7 @@ async function triggerAutoLetterPost(charId, isTimer = false) {
   }
 }
 
-function createCoupleSpaceLetterItem(result, replyTo = null) {
+function createCoupleSpaceLetterItem(result, replyTo = null, charId = null) {
   return {
     id: 'letter_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
     title: result.title,
@@ -430,7 +430,7 @@ function createCoupleSpaceLetterItem(result, replyTo = null) {
     replyTo,
     read: false,
     readAt: null,
-    createdAt: Date.now(),
+    createdAt: +(window.StoryTime?.now(charId) || new Date()), realDates:{ createdAt:Date.now() },
     hearts: { char: true },
     comments: []
   };

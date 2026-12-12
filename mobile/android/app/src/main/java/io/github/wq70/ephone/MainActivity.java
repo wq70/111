@@ -2,6 +2,7 @@ package io.github.wq70.ephone;
 
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Build;
@@ -55,6 +56,7 @@ public class MainActivity extends BridgeActivity {
             @Override
             public void onPageLoaded(WebView view) {
                 if (!isAppPage(view.getUrl())) return;
+                syncSystemTheme();
                 installKeyboardScript();
                 installVersionInfo();
             }
@@ -66,6 +68,27 @@ public class MainActivity extends BridgeActivity {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) applyFullscreenMode();
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration config) {
+        super.onConfigurationChanged(config);
+        syncSystemTheme();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        syncSystemTheme();
+    }
+
+    private void syncSystemTheme() {
+        if (webView == null || !isAppPage(webView.getUrl())) return;
+        int night = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        if (night == Configuration.UI_MODE_NIGHT_UNDEFINED) return;
+        webView.evaluateJavascript("window.EPhoneAndroidDark = " +
+            (night == Configuration.UI_MODE_NIGHT_YES) +
+            "; window.dispatchEvent(new Event('ephone-android-theme'));", null);
     }
 
     private void applyFullscreenMode() {

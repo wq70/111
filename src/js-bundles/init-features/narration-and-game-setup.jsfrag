@@ -253,21 +253,16 @@
       const chat = state.chats[state.activeChatId];
       const narrationText = await showCustomPrompt(
         '输入旁白',
-        '使用第三人称本名写明谁做了什么。角色会将旁白视为已发生的事实。',
+        '输入旁白内容，这将作为系统消息添加到对话中，角色会将其视为已发生的事实：',
         '',
         'textarea'
       );
       
       if (narrationText && narrationText.trim()) {
-        const content = window.RemarkNames.generatedNarration(chat, narrationText.trim());
-        if (!content) {
-          await showCustomAlert('请检查旁白里的姓名', '请用本名写明参与者，缺少本名时可只写能确认的事件。');
-          return;
-        }
         const narrationMessage = {
           role: 'system',
           type: 'narration',
-          content,
+          content: narrationText.trim(),
           timestamp: Date.now()
         };
         

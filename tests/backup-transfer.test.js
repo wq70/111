@@ -152,6 +152,53 @@ test('historical split files and role-filtered Couple Space merge into the exist
   }
 });
 
+test('GitHub restore lists same-name formats separately and downloads numbered parts in order', async () => {
+  const { app, inspector } = backupApp();
+  const folder = 'backups/2026-12-11';
+  const files = new Map([
+    ['sample_part2.json', { type: 'slice', backupId: 'a', part: 2, lastPart: true, data: { chats: [{ id: 'second' }] } }],
+    ['sample_part1.json', { type: 'slice', backupId: 'a', part: 1, lastPart: false, data: { chats: [{ id: 'first' }] } }],
+    ['sample_part2.json.gz', { type: 'text_stream_slice', data: '"large"}]}}' }],
+    ['sample_part1.json.gz', { type: 'text_stream_slice', data: '{"data":{"chats":[{"id":' }],
+    ['legacy.json', { data: { chats: [{ id: 'legacy' }] } }]
+  ]);
+  const downloads = [];
+  app.pako = { ungzip: bytes => gunzipSync(bytes).toString('utf8') };
+  app.location = { reload() {} };
+  app.fetch = async url => {
+    const path = url.split('/contents/')[1];
+    if (path === 'backups') return Response.json([{ type: 'dir', name: '2026-12-11', path: folder }]);
+    if (path === folder) return Response.json([...files.keys()].map(name => ({ name, path: folder + '/' + name })));
+    const name = path.slice(folder.length + 1);
+    downloads.push(name);
+    const json = JSON.stringify(files.get(name));
+    return new Response(name.endsWith('.gz') ? gzipSync(json) : json);
+  };
+  try {
+    for (const [selection, expectedFiles, expectedIds] of [
+      ['parts:sample.json', ['sample_part1.json', 'sample_part2.json'], ['first', 'second']],
+      ['parts:sample.json.gz', ['sample_part1.json.gz', 'sample_part2.json.gz'], ['large']],
+      ['legacy.json', ['legacy.json'], ['legacy']]
+    ]) {
+      downloads.length = 0;
+      const alerts = [];
+      app.showCustomAlert = async (title, message) => alerts.push({ title, message });
+      const choices = [folder, selection, 'keep'];
+      app.showChoiceModal = async (_, options) => {
+        const value = choices.shift();
+        return options.find(option => option.value === value)?.value;
+      };
+      await app.restoreFromGitHub();
+      assert.equal(alerts[0]?.title, '恢复成功', alerts[0]?.message);
+      assert.deepEqual(downloads, expectedFiles);
+      assert.deepEqual(await app.db.chats.toCollection().primaryKeys(), expectedIds);
+    }
+  } finally {
+    await app.db.delete();
+    await inspector.delete();
+  }
+});
+
 test('ordinary cloud backup respects the settings choice and reassembles only the current batch', async () => {
   const { app, inspector } = backupApp();
   const store = app.localStorage;

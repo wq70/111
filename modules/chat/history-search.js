@@ -52,11 +52,14 @@
 
 
     if (dateValue) {
-      const selectedDate = new Date(dateValue);
+      const selectedDate = new Date(dateValue + 'T00:00:00');
       const startOfDay = new Date(selectedDate.setHours(0, 0, 0, 0)).getTime();
       const endOfDay = new Date(selectedDate.setHours(23, 59, 59, 999)).getTime();
 
-      results = results.filter(msg => msg.timestamp >= startOfDay && msg.timestamp <= endOfDay);
+      results = results.filter(msg => {
+        const value = window.StoryTime?.message(msg) ?? msg.timestamp;
+        return value >= startOfDay && value <= endOfDay;
+      });
     }
 
 
@@ -77,7 +80,7 @@
 
     let lastDateString = '';
     for (const msg of results) {
-      const msgDate = new Date(msg.timestamp);
+      const msgDate = new Date(window.StoryTime?.message(msg) ?? msg.timestamp);
       const currentDateString = msgDate.toLocaleDateString();
 
       if (currentDateString !== lastDateString) {

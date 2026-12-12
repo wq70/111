@@ -85,7 +85,7 @@
               const assistantContent = JSON.stringify([assistantMsgObject]);
               return {
                 role: 'assistant',
-                content: `(Timestamp: ${msg.timestamp}) ${assistantContent}`
+                content: `(Timestamp: ${window.StoryTime?.promptStamp(msg) ?? msg.timestamp}) ${assistantContent}`
               };
             }
             return null;
@@ -200,6 +200,7 @@
       let isGemini = proxyUrl === GEMINI_API_URL;
       // 信息关闭时返回空串，不增加任何短信能力提示词或专属上下文。
       if (window.SmsEngine && !chat.isGroup) systemPrompt += await window.SmsEngine.qqContext(chat);
+      systemPrompt += window.CharacterImageReferences?.assistantPhotoPrompt(chat) || '';
       if (window.ChatFiles) {
         const fileContext = await window.ChatFiles.modelMessage(chat, filteredHistory);
         if (!isPreview && !options.candidateContent) systemPrompt += window.ChatFiles.prompt(chat);
@@ -687,6 +688,7 @@
       const groupReplyRound = messageTimestamp;
       let committedMessageCount = 0;
       let notificationShown = false;
+      let hasAssistantPhotoNotice = false;
       /** 用于兜底：从本轮的 thought_chain 中取第一个出现的群成员本名，缺 name 时优先用其补全 */
       let lastThoughtChainName = null;
 
@@ -817,19 +819,26 @@
         lastResponseTimestamps.push(currentMessageTimestamp);
 
         if (msgData.type === 'ai_image') {
-          if (localStorage.getItem('novelai-enabled') === 'true') {
-            msgData.type = 'naiimag';
-            msgData.prompt = msgData.image_prompt || msgData.description || 'a beautiful scene';
-          } else if (localStorage.getItem('google-imagen-enabled') === 'true') {
-            msgData.type = 'googleimag';
-            msgData.prompt = msgData.image_prompt || msgData.description || 'a beautiful scene';
-          } else if (localStorage.getItem('openai-image-enabled') === 'true') {
-            msgData.type = 'openaiimag';
-            msgData.prompt = msgData.image_prompt || msgData.description || 'A beautiful scene';
+          const provider = window.CharacterImageReferences?.chatPhotoProvider() || 'ai_image';
+          if (provider !== 'ai_image') {
+            msgData.type = provider;
+            msgData.prompt = msgData.image_prompt || msgData.description ||
+              (provider === 'openaiimag' ? 'A beautiful scene' : 'a beautiful scene');
           }
         }
 
-        switch (msgData.type) {
+        let assistantPhoto;
+        if (['ai_image', 'naiimag', 'googleimag', 'openaiimag'].includes(msgData.type) && msgData.photo_subject) {
+          const prompt = msgData.prompt || msgData.image_prompt || msgData.description || 'a beautiful scene';
+          assistantPhoto = await window.CharacterImageReferences?.generateAssistantPhoto(
+            chat, msgData.photo_subject, msgData.type, prompt, traceApi('按角色回复尝试锁脸')
+          );
+          if (!state.chats[chatId]) return;
+        }
+
+        if (assistantPhoto?.image) {
+          aiMessage = {...baseMessage, ...assistantPhoto.image};
+        } else switch (msgData.type) {
           case 'send_file':
           case 'edit_file':
             aiMessage = await window.ChatFiles?.createAssistantFile(chat, msgData, baseMessage, filteredHistory);
@@ -843,7 +852,7 @@
             if (!chat.settings.enableTodoList) continue;
 
             const todoContent = msgData.content;
-            const todoDate = msgData.date || new Date().toISOString().split('T')[0];
+            const todoDate = msgData.date || getTodoDateString(window.StoryTime?.now(chat) || new Date());
             const todoTime = msgData.time || '';
             const todoType = msgData.task_type || '日常';
 
@@ -933,6 +942,7 @@
 
                 // 3. 记录账单
                 await db.userTransactions.add({
+                  ...window.StoryTime?.transaction(chat.id),
                   timestamp: Date.now(),
                   type: 'expense',
                   amount: price,

@@ -141,7 +141,7 @@
       const raw = await request(`你是${JSON.stringify(member.originalName)}。人设：${member.persona || ''}。${restriction}\n阅读记录并用第一人称提取重要事件、事实、计划和关系变化。过去日期不等于计划已完成。没有相关经历时返回空字符串。只输出 JSON：{"summary":"记忆正文"}\n${history}`, signal, apiTrace);
       const result = JSON.parse(raw);
       if (!result || typeof result.summary !== 'string') throw new Error('日记总结格式不正确，本批未保存');
-      if (result.summary.trim()) data.longTermMemory.push({ id: `gm-${Date.now()}-${Math.random().toString(36).slice(2)}`, content: result.summary.trim(), timestamp: Date.now(), source: 'group-independent', sourceKeys: messages.map(key) });
+      if (result.summary.trim()) data.longTermMemory.push({ id: `gm-${Date.now()}-${Math.random().toString(36).slice(2)}`, content: result.summary.trim(), timestamp: Date.now(), ...window.StoryTime?.stamp(chat), source: 'group-independent', sourceKeys: messages.map(key) });
     } else if (selectedMode === 'structured') {
       const manager = window.structuredMemoryManager;
       const prompt = await (manager.buildSummaryPromptForRequest || manager.buildSummaryPrompt).call(manager, scoped, history, range);
@@ -241,10 +241,10 @@
         delete data.variableMemory._retrievalCache; data.variableMemory.stats.totalFragments = rows.length;
       }
     } else if (text?.trim()) {
-      if (selectedMode === 'diary') data.longTermMemory.push({ id: `gm-${Date.now()}-${Math.random().toString(36).slice(2)}`, content: text.trim(), timestamp: Date.now(), source: 'manual' });
+      if (selectedMode === 'diary') data.longTermMemory.push({ id: `gm-${Date.now()}-${Math.random().toString(36).slice(2)}`, content: text.trim(), timestamp: Date.now(), ...window.StoryTime?.stamp(chat), source: 'manual' });
       else if (selectedMode === 'structured') {
         const scoped = actor(chat, member, data), entries = window.structuredMemoryManager.parseMemoryEntries(text, scoped);
-        if (!entries.length) throw new Error('请使用 [YYMMDD]分类:内容 格式添加结构化条目');
+        if (!entries.length) throw new Error('请使用 [YYYYMMDD]分类:内容 格式添加结构化条目');
         window.structuredMemoryManager.mergeEntries(scoped, entries); data.structuredMemory = scoped.structuredMemory;
       } else {
         const scoped = actor(chat, member, data);
@@ -256,7 +256,7 @@
   }
   async function addStructured(chat, memberId, text, category, date) {
     if (!/^[A-Z]$/.test(category) || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !text.trim()) throw new Error('请填写分类、日期和正文');
-    const stamp = date.slice(2).replace(/-/g, '');
+    const stamp = date.replace(/-/g, '');
     return saveEntry(chat, memberId, `[${stamp}]${category}:${text.replace(/\r?\n/g, ' ').trim()}`);
   }
   function transfer(chat) {

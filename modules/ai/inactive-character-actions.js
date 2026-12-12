@@ -454,6 +454,7 @@ ${qzoneOnly ? '' : `-   **发送表情**: '[{"type": "sticker", "meaning": "表�
 ` : '';
 
 
+    const assistantPhotoPrompt = !qzoneOnly && window.CharacterImageReferences?.assistantPhotoPrompt(chat);
     let systemPrompt = `
         # 你的任务
         你正在扮演角色"${chat.originalName}"（你的本名）。现在你有机会【主动】做点什么，来表现你的个性和独立生活。这是一个秘密的、后台的独立行动。
@@ -514,6 +515,7 @@ ${qzoneOnly ? '' : `
         -   **打视频**: '[{"type": "initiate_video_call"}]'
         -   **打语音**: '[{"type": "initiate_voice_call"}]'
         -   **更换头像**: '{"type": "change_avatar", "name": "头像名"}' (头像名必须从下面的"可用头像列表"中选择)
+${assistantPhotoPrompt ? '-   **发照片**: `{"type":"ai_image","description":"画面描述"}`' + assistantPhotoPrompt : ''}
 `}
         -   **删除动态**: '{"type": "qzone_delete_post", "postId": (要删除的、你自己的动态ID)}'
 ${qzoneOnly ? '' : `
@@ -620,6 +622,7 @@ ${qzoneOnly ? '' : `
       let actionTimestamp = Date.now();
 
       let hasSentNotification = false;
+      let sentAssistantPhoto = false;
 
       const processedActions = [];
       for (const action of responseArray) {
@@ -714,13 +717,24 @@ ${qzoneOnly ? '' : `
               content: action.content
             };
             break;
-          case 'ai_image':
+          case 'ai_image': {
+            const photos = window.CharacterImageReferences;
+            const assistantPhoto = photos && action.photo_subject
+              ? await photos.generateAssistantPhoto(chat, action.photo_subject, photos.chatPhotoProvider(),
+                action.prompt || action.image_prompt || action.description || 'a beautiful scene', apiTrace)
+              : undefined;
+            if (!state.chats[chatId]) return;
+            if (!filterBackgroundActions(chat, [action], qzoneOnly).length) continue;
             aiMessage = {
               ...baseMessage,
               type: 'ai_image',
-              content: action.description
+              content: action.description,
+              ...assistantPhoto?.image
             };
+            if (assistantPhoto?.failure) aiMessage.imageReferenceFailure = assistantPhoto.failure;
+            sentAssistantPhoto ||= Boolean(assistantPhoto);
             break;
+          }
           case 'sticker':
             if (action.meaning) {
               const sticker = findBestStickerMatch(action.meaning, state.userStickers);
@@ -1028,13 +1042,18 @@ ${qzoneOnly ? '' : `
           if (!fileAction) chat.history.push(aiMessage);
           chat.unreadCount = (chat.unreadCount || 0) + 1;
           if (!hasSentNotification) {
-            let notificationText = aiMessage.type === 'ai_image' ? '[图片]' : (aiMessage.content || '');
+            let notificationText = aiMessage.type === 'ai_image' || aiMessage.imageReference ? '[图片]' : (aiMessage.content || '');
             showNotification(chatId, notificationText);
             hasSentNotification = true;
           }
         }
       }
       await db.chats.put(chat);
+      if (sentAssistantPhoto && state.activeChatId === chatId && !document.hidden &&
+          document.getElementById('chat-interface-screen').classList.contains('active')) {
+        await renderChatInterface(chatId);
+        window.CharacterImageReferences?.showAssistantPhotoNotice(chatId);
+      }
 
     } catch (error) {
       console.error(`角色 "${chat.name}" 的独立行动失败:`, error);

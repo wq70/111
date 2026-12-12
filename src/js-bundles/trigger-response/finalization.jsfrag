@@ -246,10 +246,7 @@
               ...baseMessage,
               ...msgData
             };
-            if (typeof aiMessage.description === 'string') {
-              aiMessage.description = window.RemarkNames.generatedNarration(chat, aiMessage.description);
-            }
-            aiMessage.content = window.RemarkNames.offlineNarration(chat, aiMessage.content);
+            // 线下正文的视角由预设决定，独立旁白和系统事件在各自的分支校验姓名。
             if (![aiMessage.description, aiMessage.dialogue, aiMessage.content].some(text => typeof text === 'string' && text.trim())) continue;
             break;
 
@@ -649,6 +646,14 @@
             break;
         }
 
+        if (assistantPhoto && aiMessage) {
+          if (assistantPhoto.failure) {
+            aiMessage.imageReferenceFailure = assistantPhoto.failure;
+            hasAssistantPhotoNotice = true;
+          }
+          isViewingThisChat = state.activeChatId === chatId &&
+            document.getElementById('chat-interface-screen').classList.contains('active');
+        }
         if (groupReply && aiMessage && !aiMessage.isHidden && aiMessage.type !== 'thought_chain_block' && aiMessage.type !== 'mcp_activity') {
           committedMessageCount++;
         }
@@ -789,6 +794,7 @@
         }
         throw error;
       }
+      if (hasAssistantPhotoNotice) window.CharacterImageReferences?.showAssistantPhotoNotice(chatId);
       if (generatedTodoCount && state.activeChatId === chatId && document.getElementById('todo-list-screen')?.classList.contains('active')) {
         await window.renderTodoList();
       }

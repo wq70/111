@@ -1861,6 +1861,12 @@ function getFeatureHTML(id) {
 <script>
 // ===== Signatures =====
 let currentCharId = null;
+function coupleNow() {
+  return window.parent.StoryTime?.now(currentCharId) || new Date();
+}
+function coupleToday(d = coupleNow()) {
+  return [String(d.getFullYear()).padStart(4,"0"),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
+}
 window.addEventListener('message', function(e) {
   if (currentCharId && e.data && e.data.charId && e.data.charId !== currentCharId) {
     e.stopImmediatePropagation();
@@ -2100,8 +2106,8 @@ var csCreatedAt = null;
 var csOriginalCreatedAt = null; // 保存原始起始日
 function calcDays(createdAt) {
   var start = new Date(createdAt); start.setHours(0,0,0,0);
-  var now = new Date(); now.setHours(0,0,0,0);
-  return Math.floor((now - start) / 86400000) + 1;
+  var now = coupleNow(); now.setHours(0,0,0,0);
+  return Math.round((now - start) / 86400000) + 1;
 }
 function formatDate(ts) {
   var d = new Date(ts);
@@ -2153,7 +2159,7 @@ function editDays() {
     var ov2 = getCustomOverrides();
     ov2.customDays = val;
     // 根据新天数反推起始日：当前日期 - (天数 - 1)
-    var now = new Date();
+    var now = coupleNow();
     now.setHours(0, 0, 0, 0);
     var newCreatedAt = new Date(now.getTime() - (val - 1) * 86400000).getTime();
     ov2.customCreatedAt = newCreatedAt;
@@ -2276,7 +2282,7 @@ function fmtDiaryDate(ts) {
   return d.getFullYear() + '/' + mm + '/' + dd + ' ' + hh + ':' + mi;
 }
 function fmtRelativeDate(ts) {
-  var now = Date.now();
+  var now = +coupleNow();
   var diff = now - ts;
   if (diff < 60000) return '刚刚';
   if (diff < 3600000) return Math.floor(diff/60000) + '分钟前';
@@ -2671,7 +2677,7 @@ function saveDiary() {
       title: title,
       content: content,
       mood: editingDiaryMood || '',
-      timestamp: Date.now(),
+      timestamp: +coupleNow(), realDates: { timestamp: Date.now() },
       comments: []
     });
     saveDiaries(diaries);
@@ -2793,7 +2799,7 @@ function submitComment() {
   diary.comments.push({
     author: 'user',
     content: text,
-    timestamp: Date.now()
+    timestamp: +coupleNow(), realDates: { timestamp: Date.now() }
   });
   saveDiaries(diaries);
   renderDiaryDetail();
@@ -2872,7 +2878,7 @@ function handleAiDiaryResult(data) {
     title: data.title || '无题',
     content: data.content || '',
     mood: data.mood || '',
-    timestamp: Date.now(),
+    timestamp: +coupleNow(), realDates: { timestamp: Date.now() },
     comments: []
   });
   saveDiaries(diaries);
@@ -2941,7 +2947,7 @@ function handleAiCommentResult(data) {
   diary.comments.push({
     author: 'char',
     content: data.comment,
-    timestamp: Date.now()
+    timestamp: +coupleNow(), realDates: { timestamp: Date.now() }
   });
   saveDiaries(diaries);
   // If currently viewing this diary, refresh
@@ -3388,7 +3394,7 @@ function submitAlbumUpload(mode) {
   var photo = {
     id: 'ap_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
     author: 'user',
-    timestamp: Date.now(),
+    timestamp: +coupleNow(), realDates: { timestamp: Date.now() },
     description: desc,
     imageData: mode === 'local' ? albumUploadImageData : null,
     type: mode === 'local' ? 'local' : 'text',
@@ -3532,7 +3538,7 @@ function submitAlbumComment() {
   photo.comments.push({
     author: 'user',
     content: text,
-    timestamp: Date.now()
+    timestamp: +coupleNow(), realDates: { timestamp: Date.now() }
   });
   saveAlbumPhotos(photos);
   renderAlbumDetail();
@@ -3580,7 +3586,7 @@ function handleAiAlbumCommentResult(data) {
   photo.comments.push({
     author: 'char',
     content: data.comment,
-    timestamp: Date.now()
+    timestamp: +coupleNow(), realDates: { timestamp: Date.now() }
   });
   saveAlbumPhotos(photos);
   // If currently viewing this photo, refresh
@@ -3853,7 +3859,7 @@ window.addEventListener('message', function(e) {
     var photo = {
       id: 'ap_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
       author: 'char',
-      timestamp: Date.now(),
+      timestamp: +coupleNow(), realDates: { timestamp: Date.now() },
       description: e.data.description || '',
       imageData: e.data.imageData || null,
       type: e.data.imageData ? 'ai_gen' : 'text',
@@ -3873,7 +3879,7 @@ window.addEventListener('message', function(e) {
     var photo = {
       id: 'ap_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
       author: 'char',
-      timestamp: Date.now(),
+      timestamp: +coupleNow(), realDates: { timestamp: Date.now() },
       description: e.data.description || '',
       imageData: e.data.imageData || null,
       type: e.data.imageData ? 'ai_gen' : 'text',
@@ -3933,13 +3939,13 @@ function saveAnniversaries(list) {
 
 function calcAnnivDays(dateStr) {
   var d = new Date(dateStr + 'T00:00:00');
-  var now = new Date(); now.setHours(0,0,0,0);
+  var now = coupleNow(); now.setHours(0,0,0,0);
   return Math.floor((now - d) / 86400000);
 }
 
 function getNextOccurrence(dateStr) {
   var d = new Date(dateStr + 'T00:00:00');
-  var now = new Date(); now.setHours(0,0,0,0);
+  var now = coupleNow(); now.setHours(0,0,0,0);
   var thisYear = new Date(now.getFullYear(), d.getMonth(), d.getDate());
   if (thisYear >= now) return thisYear;
   return new Date(now.getFullYear() + 1, d.getMonth(), d.getDate());
@@ -3947,7 +3953,7 @@ function getNextOccurrence(dateStr) {
 
 function daysUntilNext(dateStr) {
   var next = getNextOccurrence(dateStr);
-  var now = new Date(); now.setHours(0,0,0,0);
+  var now = coupleNow(); now.setHours(0,0,0,0);
   return Math.floor((next - now) / 86400000);
 }
 
@@ -4175,7 +4181,7 @@ function findLinkedContent(dateStr) {
   // Check diaries on that date
   var diaries = getDiaries();
   diaries.forEach(function(d) {
-    var dDate = new Date(d.timestamp).toISOString().slice(0, 10);
+    var dDate = coupleToday(new Date(d.timestamp));
     if (dDate === dateStr) {
       items.push({ icon: '📖', title: d.title || '无标题日记', type: '日记' });
     }
@@ -4183,7 +4189,7 @@ function findLinkedContent(dateStr) {
   // Check album photos on that date
   var photos = getAlbumPhotos();
   photos.forEach(function(p) {
-    var pDate = new Date(p.timestamp).toISOString().slice(0, 10);
+    var pDate = coupleToday(new Date(p.timestamp));
     if (pDate === dateStr) {
       items.push({ icon: '📷', title: p.description || '无描述照片', type: '相册' });
     }
@@ -4273,7 +4279,7 @@ function openAnnivWrite(existingId) {
   overlay.className = 'anniv-write-overlay animate-fade-in';
   overlay.id = 'anniv-write-overlay';
 
-  var today = new Date().toISOString().slice(0, 10);
+  var today = coupleToday();
 
   overlay.innerHTML = '<div class="anniv-write-sheet animate-slide-up">' +
     '<div class="anniv-write-handle"></div>' +
@@ -4419,7 +4425,7 @@ function saveAnniv() {
       reason: reason,
       author: 'user',
       hearts: {},
-      createdAt: Date.now()
+      createdAt: +coupleNow(), realDates: { createdAt: Date.now() }
     });
   }
   saveAnniversaries(annivs);
@@ -4565,7 +4571,7 @@ window.addEventListener('message', function(e) {
       reason: e.data.reason || '',
       author: 'char',
       hearts: { char: true },
-      createdAt: Date.now()
+      createdAt: +coupleNow(), realDates: { createdAt: Date.now() }
     });
     saveAnniversaries(annivs);
     renderAnnivList();
@@ -4587,7 +4593,7 @@ window.addEventListener('message', function(e) {
     var photo = {
       id: 'ap_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
       author: 'char',
-      timestamp: Date.now(),
+      timestamp: +coupleNow(), realDates: { timestamp: Date.now() },
       description: e.data.description || '',
       imageData: e.data.imageData,
       type: 'screenshot',
@@ -4727,7 +4733,7 @@ function generateAnnivCard() {
   photos.push({
     id: 'ap_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
     author: 'user',
-    timestamp: Date.now(),
+    timestamp: +coupleNow(), realDates: { timestamp: Date.now() },
     description: '纪念日卡片: ' + a.title,
     imageData: imgData,
     type: 'local',
@@ -4882,7 +4888,7 @@ function toggleClDone(itemId) {
   var item = items.find(function(i) { return i.id === itemId; });
   if (!item) return;
   item.done = !item.done;
-  item.doneAt = item.done ? Date.now() : null;
+  item.doneAt = item.done ? +coupleNow() : null;
   if (!item.done) item.doneNote = '';
   saveChecklistItems(items);
   renderChecklistList();
@@ -5011,7 +5017,7 @@ function submitClDoneNote() {
 
   item.doneNote = text;
   if (!item.comments) item.comments = [];
-  item.comments.push({ author: 'user', content: text, timestamp: Date.now() });
+  item.comments.push({ author: 'user', content: text, timestamp: +coupleNow(), realDates: { timestamp: Date.now() } });
   saveChecklistItems(items);
   input.value = '';
   openClDetail(currentViewingClId);
@@ -5223,7 +5229,7 @@ function saveClItem() {
       done: false,
       doneAt: null,
       author: 'user',
-      createdAt: Date.now(),
+      createdAt: +coupleNow(), realDates: { createdAt: Date.now() },
       doneNote: '',
       hearts: { user: true },
       comments: []
@@ -5382,7 +5388,7 @@ window.addEventListener('message', function(e) {
       done: false,
       doneAt: null,
       author: 'char',
-      createdAt: Date.now(),
+      createdAt: +coupleNow(), realDates: { createdAt: Date.now() },
       doneNote: '',
       hearts: { char: true },
       comments: []
@@ -5399,7 +5405,7 @@ window.addEventListener('message', function(e) {
     var item = items.find(function(i) { return i.id === e.data.itemId; });
     if (item) {
       if (!item.comments) item.comments = [];
-      item.comments.push({ author: 'char', content: e.data.comment, timestamp: Date.now() });
+      item.comments.push({ author: 'char', content: e.data.comment, timestamp: +coupleNow(), realDates: { timestamp: Date.now() } });
       saveChecklistItems(items);
       if (currentViewingClId === e.data.itemId) openClDetail(e.data.itemId);
     }
@@ -5444,7 +5450,7 @@ window.addEventListener('message', function(e) {
       content: e.data.content,
       sticker: e.data.sticker || 'none',
       author: 'char',
-      createdAt: Date.now(),
+      createdAt: +coupleNow(), realDates: { createdAt: Date.now() },
       hearts: { char: true },
       comments: []
     };
@@ -5462,7 +5468,7 @@ window.addEventListener('message', function(e) {
     var msg = msgs.find(function(m) { return m.id === e.data.msgId; });
     if (msg) {
       if (!msg.comments) msg.comments = [];
-      msg.comments.push({ author: 'char', content: e.data.reply, timestamp: Date.now() });
+      msg.comments.push({ author: 'char', content: e.data.reply, timestamp: +coupleNow(), realDates: { timestamp: Date.now() } });
       saveMessages(msgs);
       if (currentViewingMsgId === e.data.msgId) openMsgDetail(e.data.msgId);
       notifyMsgChanged();
@@ -5509,7 +5515,7 @@ window.addEventListener('message', function(e) {
       moodType: e.data.moodType || 'calm',
       content: e.data.content,
       author: 'char',
-      createdAt: Date.now(),
+      createdAt: +coupleNow(), realDates: { createdAt: Date.now() },
       hearts: { char: true },
       comments: []
     };
@@ -5527,7 +5533,7 @@ window.addEventListener('message', function(e) {
     var mood = moods.find(function(m) { return m.id === e.data.moodId; });
     if (mood) {
       if (!mood.comments) mood.comments = [];
-      mood.comments.push({ author: 'char', content: e.data.reply, timestamp: Date.now() });
+      mood.comments.push({ author: 'char', content: e.data.reply, timestamp: +coupleNow(), realDates: { timestamp: Date.now() } });
       saveMoods(moods);
       if (currentViewingMoodId === e.data.moodId) openMoodDetail(e.data.moodId);
       notifyMoodChanged();
@@ -5840,7 +5846,7 @@ function saveMsgItem() {
       sticker: editingMsgCategory,
       category: editingMsgCategory,
       author: 'user',
-      createdAt: Date.now(),
+      createdAt: +coupleNow(), realDates: { createdAt: Date.now() },
       hearts: { user: true },
       comments: []
     });
@@ -5855,7 +5861,7 @@ function saveMsgItem() {
       charId: currentCharId,
       msgId: msgs[msgs.length - 1].id,
       msgContent: content,
-      msgDate: new Date().toLocaleString('zh-CN')
+      msgDate: coupleNow().toLocaleString('zh-CN')
     }, '*');
     // Ask AI to heart
     window.parent.postMessage({
@@ -5986,7 +5992,7 @@ function sendMsgComment() {
   var m = msgs.find(function(x) { return x.id === currentViewingMsgId; });
   if (!m) return;
   if (!m.comments) m.comments = [];
-  m.comments.push({ author: 'user', content: val, timestamp: Date.now() });
+  m.comments.push({ author: 'user', content: val, timestamp: +coupleNow(), realDates: { timestamp: Date.now() } });
   saveMessages(msgs);
   notifyMsgChanged();
   document.getElementById('msg-comment-input').value = '';
@@ -5998,7 +6004,7 @@ function sendMsgComment() {
     charId: currentCharId,
     msgId: currentViewingMsgId,
     msgContent: m.content + '\n\n用户评论: ' + val,
-    msgDate: new Date().toLocaleString('zh-CN')
+    msgDate: coupleNow().toLocaleString('zh-CN')
   }, '*');
 }
 
@@ -6449,7 +6455,7 @@ function saveTlItem() {
       content: content,
       category: editingTlCategory,
       author: 'user',
-      createdAt: Date.now(),
+      createdAt: +coupleNow(), realDates: { createdAt: Date.now() },
       hearts: { user: true },
       comments: []
     };
@@ -6590,7 +6596,7 @@ function sendTlComment() {
   var item = items.find(function(x) { return x.id === currentViewingTlId; });
   if (!item) return;
   if (!item.comments) item.comments = [];
-  item.comments.push({ author: 'user', content: val, timestamp: Date.now() });
+  item.comments.push({ author: 'user', content: val, timestamp: +coupleNow(), realDates: { timestamp: Date.now() } });
   saveTlItems(items);
   notifyTlChanged();
   document.getElementById('tl-comment-input').value = '';
@@ -6793,7 +6799,7 @@ window.addEventListener('message', function(e) {
       content: e.data.content,
       category: e.data.category || 'moment',
       author: 'char',
-      createdAt: Date.now(),
+      createdAt: +coupleNow(), realDates: { createdAt: Date.now() },
       hearts: { char: true },
       comments: []
     });
@@ -6811,7 +6817,7 @@ window.addEventListener('message', function(e) {
     var item = items.find(function(x) { return x.id === e.data.itemId; });
     if (item) {
       if (!item.comments) item.comments = [];
-      item.comments.push({ author: 'char', content: e.data.comment, timestamp: Date.now() });
+      item.comments.push({ author: 'char', content: e.data.comment, timestamp: +coupleNow(), realDates: { timestamp: Date.now() } });
       saveTlItems(items);
       if (currentViewingTlId === e.data.itemId) openTlDetail(e.data.itemId);
       else renderTlList();
@@ -7136,7 +7142,7 @@ function saveMoodItem() {
       moodType: editingMoodType,
       content: content,
       author: 'user',
-      createdAt: Date.now(),
+      createdAt: +coupleNow(), realDates: { createdAt: Date.now() },
       hearts: { user: true },
       comments: []
     });
@@ -7280,7 +7286,7 @@ function sendMoodComment() {
   var m = moods.find(function(x) { return x.id === currentViewingMoodId; });
   if (!m) return;
   if (!m.comments) m.comments = [];
-  m.comments.push({ author: 'user', content: val, timestamp: Date.now() });
+  m.comments.push({ author: 'user', content: val, timestamp: +coupleNow(), realDates: { timestamp: Date.now() } });
   saveMoods(moods);
   notifyMoodChanged();
   document.getElementById('mood-comment-input').value = '';
@@ -7657,8 +7663,8 @@ function saveLetterItem() {
       author: 'user',
       replyTo: replyToLetterId || null,
       read: true,
-      readAt: Date.now(),
-      createdAt: Date.now(),
+      readAt: +coupleNow(),
+      createdAt: +coupleNow(), realDates: { createdAt: Date.now() },
       hearts: { user: true },
       comments: []
     };
@@ -7674,7 +7680,7 @@ function saveLetterItem() {
       letterId: newLetter.id,
       letterTitle: title,
       letterContent: content,
-      letterDate: new Date().toLocaleString('zh-CN')
+      letterDate: coupleNow().toLocaleString('zh-CN')
     }, '*');
     // Ask AI to heart
     window.parent.postMessage({
@@ -7706,7 +7712,7 @@ function openLetterDetail(id) {
   // Mark as read
   if (!l.read && l.author === 'char') {
     l.read = true;
-    l.readAt = Date.now();
+    l.readAt = +coupleNow();
     saveLetters(letters);
     notifyLetterChanged();
   }
@@ -7854,7 +7860,7 @@ function sendLetterComment() {
   var l = letters.find(function(x) { return x.id === currentViewingLetterId; });
   if (!l) return;
   if (!l.comments) l.comments = [];
-  l.comments.push({ author: 'user', content: val, timestamp: Date.now() });
+  l.comments.push({ author: 'user', content: val, timestamp: +coupleNow(), realDates: { timestamp: Date.now() } });
   saveLetters(letters);
   notifyLetterChanged();
   document.getElementById('letter-comment-input').value = '';
@@ -8060,7 +8066,7 @@ window.addEventListener('message', function(e) {
       replyTo: null,
       read: false,
       readAt: null,
-      createdAt: Date.now(),
+      createdAt: +coupleNow(), realDates: { createdAt: Date.now() },
       hearts: { char: true },
       comments: []
     };
@@ -8089,7 +8095,7 @@ window.addEventListener('message', function(e) {
       replyTo: e.data.letterId || null,
       read: false,
       readAt: null,
-      createdAt: Date.now(),
+      createdAt: +coupleNow(), realDates: { createdAt: Date.now() },
       hearts: { char: true },
       comments: []
     };
@@ -8108,7 +8114,7 @@ window.addEventListener('message', function(e) {
     var letter = letters.find(function(l) { return l.id === e.data.letterId; });
     if (letter) {
       if (!letter.comments) letter.comments = [];
-      letter.comments.push({ author: 'char', content: e.data.comment, timestamp: Date.now() });
+      letter.comments.push({ author: 'char', content: e.data.comment, timestamp: +coupleNow(), realDates: { timestamp: Date.now() } });
       saveLetters(letters);
       if (currentViewingLetterId === e.data.letterId) openLetterDetail(e.data.letterId);
       notifyLetterChanged();
@@ -8241,7 +8247,7 @@ function notifyGardenSettingsChanged() {
 
 // --- Check today's special date ---
 function getTodaySpecialDate() {
-  var now = new Date();
+  var now = coupleNow();
   var mmdd = String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
   // Check default
   for (var i = 0; i < GARDEN_DEFAULT_SPECIAL_DATES.length; i++) {
@@ -8285,7 +8291,7 @@ function getCoWaterStreak() {
   });
   // Count consecutive days (from today backwards) where both watered
   var streak = 0;
-  var d = new Date(); d.setHours(0,0,0,0);
+  var d = coupleNow(); d.setHours(0,0,0,0);
   for (var i = 0; i < 400; i++) {
     var ds = localDateKey(d);
     if (dateMap[ds] && dateMap[ds].user && dateMap[ds].char) {
@@ -8586,7 +8592,7 @@ function submitGardenWrite() {
     id: 'water_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
     content: content,
     author: 'user',
-    createdAt: Date.now(),
+    createdAt: +coupleNow(), realDates: { createdAt: Date.now() },
     coinsEarned: reward.amount,
     specialDate: reward.special ? { name: reward.special.name, coins: reward.special.coins } : null,
     hearts: { user: true },
@@ -8801,7 +8807,7 @@ function sendGardenComment() {
   var w = gd.waterLogs.find(function(x) { return x.id === currentViewingWaterId; });
   if (!w) return;
   if (!w.comments) w.comments = [];
-  w.comments.push({ author: 'user', content: content, createdAt: Date.now() });
+  w.comments.push({ author: 'user', content: content, createdAt: +coupleNow(), realDates: { createdAt: Date.now() } });
   saveGardenData(gd);
   notifyGardenChanged();
   input.value = '';
@@ -9113,7 +9119,7 @@ function confirmAddSpecialDate() {
     date: month + '-' + day,
     coins: coins,
     author: 'user',
-    createdAt: Date.now()
+    createdAt: +coupleNow(), realDates: { createdAt: Date.now() }
   });
   saveGardenData(gd);
   notifyGardenChanged();
@@ -9157,7 +9163,7 @@ window.addEventListener('message', function(e) {
       id: 'water_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
       content: e.data.content,
       author: 'char',
-      createdAt: Date.now(),
+      createdAt: +coupleNow(), realDates: { createdAt: Date.now() },
       coinsEarned: reward.amount,
       specialDate: reward.special ? { name: reward.special.name, coins: reward.special.coins } : null,
       hearts: { char: true },
@@ -9219,7 +9225,7 @@ window.addEventListener('message', function(e) {
     var w = gd.waterLogs.find(function(x) { return x.id === e.data.waterId; });
     if (w) {
       if (!w.comments) w.comments = [];
-      w.comments.push({ author: 'char', content: e.data.reply, createdAt: Date.now() });
+      w.comments.push({ author: 'char', content: e.data.reply, createdAt: +coupleNow(), realDates: { createdAt: Date.now() } });
       saveGardenData(gd);
       notifyGardenChanged();
       if (currentViewingWaterId === e.data.waterId) openGardenDetail(e.data.waterId);
@@ -9751,7 +9757,7 @@ function saveLocItem() {
       id: 'loc_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
       name: name, address: addr, description: desc,
       category: locWriteCat, lat: null, lng: null,
-      author: 'user', createdAt: Date.now(),
+      author: 'user', createdAt: +coupleNow(), realDates: { createdAt: Date.now() },
       hearts: { user: true }, comments: []
     });
     saveLocItems(items);
@@ -9884,7 +9890,7 @@ function sendLocComment() {
   var item = items.find(function(i) { return i.id === currentViewingLocId; });
   if (!item) return;
   if (!item.comments) item.comments = [];
-  item.comments.push({ author: 'user', content: text, createdAt: Date.now() });
+  item.comments.push({ author: 'user', content: text, createdAt: +coupleNow(), realDates: { createdAt: Date.now() } });
   saveLocItems(items);
   input.value = '';
   updateLocCommentBtn();
@@ -10051,7 +10057,7 @@ window.addEventListener('message', function(e) {
       category: e.data.category || 'daily',
       address: e.data.address || '',
       lat: null, lng: null,
-      author: 'char', createdAt: Date.now(),
+      author: 'char', createdAt: +coupleNow(), realDates: { createdAt: Date.now() },
       hearts: { char: true }, comments: []
     });
     saveLocItems(items);
@@ -10064,7 +10070,7 @@ window.addEventListener('message', function(e) {
     var item = items.find(function(i) { return i.id === e.data.locationId; });
     if (!item) return;
     if (!item.comments) item.comments = [];
-    item.comments.push({ author: 'char', content: e.data.reply, createdAt: Date.now() });
+    item.comments.push({ author: 'char', content: e.data.reply, createdAt: +coupleNow(), realDates: { createdAt: Date.now() } });
     saveLocItems(items);
     if (currentViewingLocId === e.data.locationId) openLocDetail(e.data.locationId);
     else renderLocPage();
@@ -10105,13 +10111,13 @@ window.addEventListener('message', function(e) {
       var newSleep = {
         id: 'sleep_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
         author: 'char',
-        sleepAt: new Date().toISOString().split('T')[0] + 'T' + (result.sleepTime || '23:00') + ':00',
+        sleepAt: coupleToday() + 'T' + (result.sleepTime || '23:00') + ':00',
         wakeAt: null, duration: null,
         sleepNote: result.sleepNote,
         sleepMood: result.sleepMood,
         events: [], wakeNote: null, wakeMood: null, quality: null,
         status: 'sleeping',
-        createdAt: Date.now(), completedAt: null,
+        createdAt: +coupleNow(), realDates: { createdAt: Date.now() }, completedAt: null,
         hearts: { char: true }, comments: []
       };
       sleeps.push(newSleep);
@@ -10126,7 +10132,7 @@ window.addEventListener('message', function(e) {
         result.forEach(function(evt) {
           s.events.push({
             id: 'evt_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
-            time: new Date().toISOString(),
+            time: coupleNow().toISOString(),
             type: evt.type || 'dream', content: evt.content || '', mood: evt.mood || ''
           });
         });
@@ -10141,12 +10147,12 @@ window.addEventListener('message', function(e) {
     } else if (phase === 'wake') {
       var s = sleeps.find(function(x) { return x.id === pendingSleepWakeId; });
       if (s) {
-        s.wakeAt = new Date().toISOString().split('T')[0] + 'T' + (result.wakeTime || '07:00') + ':00';
+        s.wakeAt = coupleToday() + 'T' + (result.wakeTime || '07:00') + ':00';
         s.wakeNote = result.wakeNote;
         s.wakeMood = result.wakeMood;
         s.quality = result.quality;
         s.status = 'completed';
-        s.completedAt = Date.now();
+        s.completedAt = +coupleNow();
         try {
           var sleepMs = new Date(s.sleepAt).getTime();
           var wakeMs = new Date(s.wakeAt).getTime();
@@ -10169,7 +10175,7 @@ window.addEventListener('message', function(e) {
     var s = sleeps.find(function(x) { return x.id === e.data.sleepId; });
     if (s) {
       if (!s.comments) s.comments = [];
-      s.comments.push({ author: 'char', content: e.data.reply, timestamp: Date.now() });
+      s.comments.push({ author: 'char', content: e.data.reply, timestamp: +coupleNow(), realDates: { timestamp: Date.now() } });
       saveSleeps(sleeps);
       if (currentViewingSleepId === e.data.sleepId) openSleepDetail(e.data.sleepId);
       notifySleepChanged();
@@ -10627,7 +10633,7 @@ function openSleepWrite(type, existingId) {
     titleLabel.textContent = '编辑睡眠';
   } else {
     noteInput.value = '';
-    var now = new Date();
+    var now = coupleNow();
     timeInput.value = String(now.getHours()).padStart(2,'0') + ':' + String(now.getMinutes()).padStart(2,'0');
   }
 
@@ -10809,13 +10815,13 @@ function saveSleepItem() {
     var newSleep = {
       id: 'sleep_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
       author: 'user',
-      sleepAt: new Date().toISOString().split('T')[0] + 'T' + (timeVal || '23:00') + ':00',
+      sleepAt: coupleToday() + 'T' + (timeVal || '23:00') + ':00',
       wakeAt: null, duration: null,
       sleepNote: noteVal,
       sleepMood: sleepWriteMood || 'calm',
       events: [], wakeNote: null, wakeMood: null, quality: null,
       status: 'sleeping',
-      createdAt: Date.now(), completedAt: null,
+      createdAt: +coupleNow(), realDates: { createdAt: Date.now() }, completedAt: null,
       hearts: { user: true }, comments: []
     };
     sleeps.push(newSleep);
@@ -10840,12 +10846,12 @@ function saveSleepItem() {
     }
     if (sleepingIdx >= 0) {
       var s = sleeps[sleepingIdx];
-      s.wakeAt = new Date().toISOString().split('T')[0] + 'T' + (timeVal || '07:00') + ':00';
+      s.wakeAt = coupleToday() + 'T' + (timeVal || '07:00') + ':00';
       s.wakeNote = noteVal;
       s.wakeMood = sleepWriteMood || 'refreshed';
       s.quality = sleepWriteQuality || 'normal';
       s.status = 'completed';
-      s.completedAt = Date.now();
+      s.completedAt = +coupleNow();
       try {
         var sleepMs = new Date(s.sleepAt).getTime();
         var wakeMs = new Date(s.wakeAt).getTime();
@@ -10869,14 +10875,14 @@ function saveSleepItem() {
       var newWake = {
         id: 'sleep_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
         author: 'user',
-        sleepAt: null, wakeAt: new Date().toISOString().split('T')[0] + 'T' + (timeVal || '07:00') + ':00',
+        sleepAt: null, wakeAt: coupleToday() + 'T' + (timeVal || '07:00') + ':00',
         duration: null,
         sleepNote: null, sleepMood: null,
         events: [],
         wakeNote: noteVal, wakeMood: sleepWriteMood || 'refreshed',
         quality: sleepWriteQuality || 'normal',
         status: 'completed',
-        createdAt: Date.now(), completedAt: Date.now(),
+        createdAt: +coupleNow(), realDates: { createdAt: Date.now() }, completedAt: +coupleNow(),
         hearts: { user: true }, comments: []
       };
       sleeps.push(newWake);
@@ -11067,7 +11073,7 @@ function sendSleepComment() {
   var s = sleeps.find(function(x) { return x.id === currentViewingSleepId; });
   if (!s) return;
   if (!s.comments) s.comments = [];
-  s.comments.push({ author: 'user', content: val, timestamp: Date.now() });
+  s.comments.push({ author: 'user', content: val, timestamp: +coupleNow(), realDates: { timestamp: Date.now() } });
   saveSleeps(sleeps);
   notifySleepChanged();
   document.getElementById('sleep-comment-input').value = '';
@@ -11308,7 +11314,7 @@ function renderFinSummary() {
   var el = document.getElementById('fin-summary');
   if (!el) return;
   var items = getFinItems();
-  var now = new Date();
+  var now = coupleNow();
   var thisMonth = items.filter(function(i) {
     var d = new Date(i.date || i.createdAt);
     return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
@@ -11427,7 +11433,7 @@ function openFinWrite(existingId) {
   document.getElementById('fin-write-amount').value = '';
   document.getElementById('fin-write-title').value = '';
   document.getElementById('fin-write-note').value = '';
-  document.getElementById('fin-write-date').value = new Date().toISOString().split('T')[0];
+  document.getElementById('fin-write-date').value = coupleToday();
   document.getElementById('fin-type-expense').className = 'fin-write-type-btn expense active';
   document.getElementById('fin-type-income').className = 'fin-write-type-btn income';
   if (existingId) {
@@ -11439,7 +11445,7 @@ function openFinWrite(existingId) {
       document.getElementById('fin-write-amount').value = item.amount || '';
       document.getElementById('fin-write-title').value = item.title || '';
       document.getElementById('fin-write-note').value = item.note || '';
-      document.getElementById('fin-write-date').value = item.date || new Date().toISOString().split('T')[0];
+      document.getElementById('fin-write-date').value = item.date || coupleToday();
       document.getElementById('fin-type-expense').className = 'fin-write-type-btn expense' + (editingFinType === 'expense' ? ' active' : '');
       document.getElementById('fin-type-income').className = 'fin-write-type-btn income' + (editingFinType === 'income' ? ' active' : '');
     }
@@ -11537,7 +11543,7 @@ function saveFinItem() {
   var title = document.getElementById('fin-write-title').value.trim();
   if (!amt || !title || !editingFinCat) return;
   var note = document.getElementById('fin-write-note').value.trim();
-  var date = document.getElementById('fin-write-date').value || new Date().toISOString().split('T')[0];
+  var date = document.getElementById('fin-write-date').value || coupleToday();
   var items = getFinItems();
   if (editingFinId) {
     var idx = items.findIndex(function(x){ return x.id === editingFinId; });
@@ -11564,7 +11570,7 @@ function saveFinItem() {
       note: note,
       date: date,
       author: 'user',
-      createdAt: Date.now(),
+      createdAt: +coupleNow(), realDates: { createdAt: Date.now() },
       hearts: { user: true },
       comments: []
     };
@@ -11719,7 +11725,7 @@ function sendFinComment() {
   var item = items.find(function(x) { return x.id === currentViewingFinId; });
   if (!item) return;
   if (!item.comments) item.comments = [];
-  item.comments.push({ author: 'user', content: val, timestamp: Date.now() });
+  item.comments.push({ author: 'user', content: val, timestamp: +coupleNow(), realDates: { timestamp: Date.now() } });
   saveFinItems(items);
   notifyFinChanged();
   document.getElementById('fin-comment-input').value = '';
@@ -11764,9 +11770,9 @@ window.addEventListener('message', function(e) {
       category: e.data.category || '',
       title: e.data.title || '',
       note: e.data.note || '',
-      date: new Date().toISOString().split('T')[0],
+      date: coupleToday(),
       author: 'char',
-      createdAt: Date.now(),
+      createdAt: +coupleNow(), realDates: { createdAt: Date.now() },
       hearts: { char: true },
       comments: []
     };
@@ -11784,7 +11790,7 @@ window.addEventListener('message', function(e) {
     var item = items.find(function(i) { return i.id === e.data.itemId; });
     if (item) {
       if (!item.comments) item.comments = [];
-      item.comments.push({ author: 'char', content: e.data.comment, timestamp: Date.now() });
+      item.comments.push({ author: 'char', content: e.data.comment, timestamp: +coupleNow(), realDates: { timestamp: Date.now() } });
       saveFinItems(items);
       if (currentViewingFinId === e.data.itemId) openFinDetail(e.data.itemId);
       notifyFinChanged();

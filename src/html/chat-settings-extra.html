@@ -942,7 +942,7 @@
 
             <!-- 自定义时间 -->
             <div class="settings-item" id="custom-time-group">
-                <label>自定义时间</label>
+                <label>自定义时间（仅当前角色）</label>
                 <label class="toggle-switch"> <input type="checkbox" id="custom-time-toggle"> <span class="slider"></span> </label>
             </div>
             <div class="settings-item-block" id="custom-time-settings-group" style="display: none;">
@@ -951,7 +951,7 @@
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
                         <div>
                             <label style="font-size: 12px; color: #666; display: block; margin-bottom: 5px;">年份</label>
-                            <input type="number" id="custom-year-input" class="settings-num-input" placeholder="2024" min="1900" max="2100" style="width: 100%;">
+                            <input type="number" id="custom-year-input" class="settings-num-input" placeholder="2024" min="1" max="9999" style="width: 100%;">
                         </div>
                         <div>
                             <label style="font-size: 12px; color: #666; display: block; margin-bottom: 5px;">月份</label>
@@ -973,7 +973,7 @@
                         </div>
                     </div>
                     <div style="font-size: 12px; color: #999; margin-top: 5px;">
-                        当前设置：<span id="custom-time-preview" style="color: #007AFF; font-weight: 500;">未设置</span>
+                        <button type="button" id="custom-time-apply" class="memory-time-disclosure">应用时间</button>当前设置：<span id="custom-time-preview" style="color: #007AFF; font-weight: 500;">未设置</span>
                     </div>
                     <div class="time-awareness-clock-actions">
                         <button type="button" id="custom-time-pause-btn">暂停世界时间</button>

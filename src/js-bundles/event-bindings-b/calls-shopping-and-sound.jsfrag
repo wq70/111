@@ -500,7 +500,6 @@
 
 
 
-    document.getElementById('theme-toggle-switch').addEventListener('change', toggleTheme);
     document.getElementById('detach-status-bar-switch').addEventListener('change', (e) => {
       applyDetachStatusBarMode(e.target.checked);
     });

@@ -376,6 +376,7 @@
 
   // 保存自定义时间设置（同时记录设定时的真实时间戳，用于时间流逝计算）
   function saveCustomTimeSettings() {
+    if (window.StoryTimeDialog?.active) return;
     window.MemoryWorldTime?.flush();
     localStorage.removeItem('custom-time-base-value');
     localStorage.setItem('custom-time-year', customYearInput.value);
@@ -411,6 +412,7 @@
 
   // 自定义时间开关事件
   customTimeToggle.addEventListener('change', function() {
+    if (window.StoryTimeDialog?.active) return window.StoryTimeDialog.toggle(this.checked);
     window.MemoryWorldTime?.flush();
     const isEnabled = this.checked;
     localStorage.setItem('custom-time-enabled', isEnabled);
@@ -534,13 +536,14 @@
   }
 
   customTimePauseBtn?.addEventListener('click', () => {
+    if (window.StoryTimeDialog?.active) return window.StoryTimeDialog.save('pause');
     if (isCustomTimePaused()) resumeCustomTime();
     else pauseCustomTime();
   });
 
   // 获取当前时间（考虑自定义时间 + 自动流逝）
   window.getCustomTime = function(chat) {
-    if (chat && window.MemoryWorldTime?.config(chat).clockMode === 'independent') return window.MemoryWorldTime.customTime(chat);
+    if (chat && window.MemoryWorldTime && window.MemoryWorldTime.config(chat).clockMode !== 'global') return window.MemoryWorldTime.customTime(chat);
     const customTimeEnabled = localStorage.getItem('custom-time-enabled') === 'true';
     
     if (customTimeEnabled) {
@@ -1045,7 +1048,7 @@
     saveSettingsUi,
     readSettingsUi: readTimeAwarenessUi,
     isWorldPaused(chat) {
-      return chat && window.MemoryWorldTime?.config(chat).clockMode === 'independent' ? window.MemoryWorldTime.clock(chat).paused : isCustomTimePaused();
+      return chat && window.MemoryWorldTime ? window.MemoryWorldTime.clock(chat).paused : isCustomTimePaused();
     },
     setClockRate(rate) {
       if (!Number.isFinite(rate) || rate < 0) throw new Error('倍率必须大于或等于 0');
@@ -1072,6 +1075,7 @@
   loadSettings();
   bindTimeAwarenessUi();
   document.getElementById('custom-time-rate-apply')?.addEventListener('click', () => {
+    if (window.StoryTimeDialog?.active) return window.StoryTimeDialog.save('rate');
     try {
       const input = document.getElementById('custom-time-rate');
       if (!input.value.trim()) throw new Error('请填写流逝倍率');

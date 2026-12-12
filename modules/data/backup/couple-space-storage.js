@@ -1,7 +1,7 @@
 const backupBrowserKeys = new Set([
   'autoCallInterval', 'catbox-enabled', 'catbox-userhash', 'characterGeneratorHistory',
   'characterGeneratorUseSecondaryApi', 'custom_bubble_themes', 'customPrompts', 'ephone-api-inspector-disabled',
-  'ephone-language', 'ephone-online-settings', 'ephone-rendering-rules-paused', 'ephone-theme',
+  'ephone-language', 'ephone-online-settings', 'ephone-rendering-rules-paused', 'ephone-theme', 'ephone-night-options',
   'ephone-time-awareness-global-default', 'ephone-memory-time-default', 'ephone:world-book-sort',
   'ephone.smartStickerMatchMode', 'ephone_feedback_draft_v1', 'ephone_feedback_threads_v1',
   'ephone_feedback_notice_ver', 'ephone_feedback_notice_ver_public', 'export-memory-btn-state',

@@ -354,7 +354,7 @@
         if (cardIndex > -1) {
           wallet.kinshipCards[cardIndex].spent = (wallet.kinshipCards[cardIndex].spent || 0) + finalPrice;
           await db.userWallet.put(wallet);
-          await db.userTransactions.add({ timestamp: Date.now(), type: 'expense', amount: finalPrice, description: `亲属卡黑市-${item.name}` });
+          await db.userTransactions.add({ ...window.StoryTime?.transaction(chatId), timestamp: Date.now(), type: 'expense', amount: finalPrice, description: `亲属卡黑市-${item.name}` });
         } else {
           alert("支付异常：未找到对应的亲属卡记录。");
           return;

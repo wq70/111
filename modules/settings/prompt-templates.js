@@ -66,7 +66,7 @@
 {{时间范围}}
 
 # 输出格式（严格遵守）
-每行一条，格式为：[YYMMDD]分类标签:内容
+每行一条，格式为：[YYYYMMDD]分类标签:内容
 
 {{分类说明}}
 
@@ -95,7 +95,7 @@
 → 如果都是"否"，就不要提取
 
 ## 4. 格式要求
-- 【日期准确】：根据对话时间范围推算具体日期，格式YYMMDD
+- 【日期准确】：根据对话时间范围推算具体日期，格式YYYYMMDD
 - 【F类用key=value】：同类信息归到同一个key下，多个值用+连接
 - 【简短但完整】：每条尽量简短，但不能丢失关键信息
 - 【第一人称】：从"{{角色名}}"的视角记录
@@ -499,6 +499,9 @@
 - **你们最后的对话摘要**: 
 {{historySliceStr}}
 
+{{thoughtChainContextHead}}
+{{thoughtChainContextMiddle}}
+
 {{formatRules}}
 
 # 【其他核心规则】
@@ -528,6 +531,9 @@
 {{linkedMemoryContext}}
 - **你们最后的对话摘要**: 
 {{historySliceStr}}
+
+{{thoughtChainContextHead}}
+{{thoughtChainContextMiddle}}
 
 {{formatRules}}
 

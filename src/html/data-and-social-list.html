@@ -132,7 +132,14 @@
         </div>
       </div>
       <div id="favorites-view" class="chat-list-view">
-        <div class="header"> <span class="back-btn" id="favorites-back-btn">‹</span> <span data-lang-key="navFavorites">我的收藏</span> <span class="action-btn" id="favorites-edit-btn"data-lang-key="edit">编辑</span> </div>
+        <div class="header">
+          <span class="back-btn" id="favorites-back-btn">‹</span>
+          <span class="favorites-title" data-lang-key="navFavorites">我的收藏</span>
+          <div class="favorites-header-actions">
+            <button type="button" class="action-btn" id="favorites-transfer-btn" aria-haspopup="dialog">导入 / 导出</button>
+            <span class="action-btn" id="favorites-edit-btn" data-lang-key="edit">编辑</span>
+          </div>
+        </div>
         <div class="search-bar-container"> <input type="search" id="favorites-search-input" placeholder="搜索收藏的标题、内容或作者..."> <button id="favorites-search-clear-btn" class="search-clear-btn" style="display: none;">×</button> </div>
         <div id="favorites-list" class="list-container"> </div>
         <div id="favorites-action-bar" style="display: none;"> 
@@ -141,6 +148,39 @@
           </label>
           <button id="favorites-delete-selected-btn" class="action-bar-btn">删除 (0)</button> 
         </div>
+        <dialog id="favorites-transfer-dialog" aria-labelledby="favorites-transfer-title">
+          <h2 id="favorites-transfer-title">收藏导入 / 导出</h2>
+          <div data-favorites-stage="menu">
+            <div class="favorites-transfer-choices">
+              <button type="button" data-favorites-action="review-export">导出收藏</button>
+              <button type="button" data-favorites-action="choose-file">导入收藏</button>
+            </div>
+            <div class="favorites-transfer-actions"><button type="button" data-favorites-action="close">取消</button></div>
+          </div>
+          <div data-favorites-stage="export" hidden>
+            <p>将导出 <strong id="favorites-export-count"></strong> 条收藏，并保留原来的收藏时间。</p>
+            <div class="favorites-transfer-actions">
+              <button type="button" data-favorites-action="menu">返回</button>
+              <button type="button" data-favorites-action="export" class="favorites-transfer-primary">保存文件</button>
+            </div>
+          </div>
+          <div data-favorites-stage="import" hidden>
+            <p id="favorites-import-filename"></p>
+            <p>文件里有 <strong id="favorites-import-count"></strong> 条收藏。已有的重复收藏会保留，只添加新的收藏。</p>
+            <div class="favorites-transfer-actions">
+              <button type="button" data-favorites-action="menu">返回</button>
+              <button type="button" data-favorites-action="import" class="favorites-transfer-primary">确认导入</button>
+            </div>
+          </div>
+          <div data-favorites-stage="done" hidden>
+            <p id="favorites-transfer-result" role="status"></p>
+            <div class="favorites-transfer-actions">
+              <button type="button" data-favorites-action="close" class="favorites-transfer-primary" id="favorites-transfer-done">完成</button>
+            </div>
+          </div>
+          <p id="favorites-transfer-error" role="alert" hidden></p>
+          <input type="file" id="favorites-transfer-file" aria-label="选择收藏备份文件" accept=".json,application/json" hidden>
+        </dialog>
       </div>
       <div id="memories-view" class="chat-list-view">
         <div class="header"> <span class="back-btn" id="memories-back-btn">‹</span> <span>我们的回忆</span> <span class="action-btn" id="add-countdown-btn">+</span> </div>

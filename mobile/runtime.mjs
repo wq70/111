@@ -1,4 +1,4 @@
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Capacitor, registerPlugin, SystemBars } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Share } from '@capacitor/share';
@@ -15,6 +15,9 @@ if (Capacitor.isNativePlatform()) {
   });
   window.EPhoneMobileFiles = files;
   if (Capacitor.getPlatform() === 'android') {
+    window.addEventListener('ephone-theme-change', ({ detail: dark }) => {
+      void SystemBars.setStyle({ style: dark ? 'DARK' : 'LIGHT' }).catch(() => {});
+    });
     const updater = registerPlugin('EPhoneUpdater');
     window.EPhoneUpdater = updater;
     window.addEventListener('load', () => {

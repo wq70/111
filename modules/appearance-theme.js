@@ -4,7 +4,7 @@
 // 包含：applyCPhoneWallpaper, applyMyPhoneWallpaper, applyCPhoneAppIcons, applyMyPhoneAppIconsGlobal,
 //       renderCPhoneIconSettings, renderMyPhoneIconSettings, applyAppIcons, renderIconSettings,
 //       applyPhoneFrame, applyDetachStatusBarMode, applyMinimalChatUI, applyTrueFullscreen,
-//       applyTheme, toggleTheme, applyScopedCss, applyGlobalCss, applyWidgetData,
+//       applyTheme, applyScopedCss, applyGlobalCss, applyWidgetData,
 //       applyStatusBarVisibility, importAppearanceSettings, exportAppearanceSettings
 
   function applyCPhoneWallpaper() {
@@ -277,31 +277,9 @@
   }
 
 
-  function applyTheme(theme) {
-    const phoneScreen = document.getElementById('phone-screen');
-    const toggleSwitch = document.getElementById('theme-toggle-switch');
-
-    const isDark = theme === 'dark';
-
-    phoneScreen.classList.toggle('dark-mode', isDark);
-
-
-    if (toggleSwitch) {
-      toggleSwitch.checked = isDark;
-    }
-
-    localStorage.setItem('ephone-theme', theme);
+  function applyTheme(theme, options) {
+    window.EPhoneNight.apply(theme, options);
   }
-
-
-  function toggleTheme() {
-    const toggleSwitch = document.getElementById('theme-toggle-switch');
-
-    const newTheme = toggleSwitch.checked ? 'dark' : 'light';
-    applyTheme(newTheme);
-  }
-
-
 
   function getAppearanceVariables(chat = state.chats?.[state.activeChatId]) {
     const settings = chat?.settings || {};
@@ -500,6 +478,7 @@
           await db.globalSettings.put(state.globalSettings);
 
           // 应用设置
+          if (data.theme) applyTheme(data.theme, data.nightOptions || {});
           applyGlobalWallpaper();
           applyCPhoneWallpaper();
           applyMyPhoneWallpaper();
@@ -626,7 +605,7 @@
           note: "此文件包含外观设置、CSS样式、壁纸和图标数据。"
         },
         // 核心设置
-        theme: localStorage.getItem('ephone-theme') || 'light',
+        ...window.EPhoneNight.settings(),
         showStatusBar: state.globalSettings.showStatusBar,
         enableMinimalChatUI: state.globalSettings.enableMinimalChatUI,
         detachStatusBar: state.globalSettings.detachStatusBar,
@@ -986,7 +965,6 @@
   window.applyTrueFullscreen = applyTrueFullscreen;
   window.applyWidgetData = applyWidgetData;
   window.initLockScreen = initLockScreen;
-  window.toggleTheme = toggleTheme;
   window.importAppearanceSettings = importAppearanceSettings;
   window.exportAppearanceSettings = exportAppearanceSettings;
 
@@ -1016,7 +994,7 @@
       state.globalSettings.fontLocalName = '';
       state.globalSettings.fontLocalSize = 0;
       state.globalSettings.fontSourceMode = 'default';
-      state.globalSettings.theme = 'light';
+      state.globalSettings.theme = 'system';
       state.globalSettings.appIcons = defaultAppIcons;
       state.globalSettings.cphoneAppIcons = defaultCPhoneIcons;
       state.globalSettings.myphoneAppIcons = defaultMyPhoneIcons;
@@ -1036,8 +1014,7 @@
 
       await db.globalSettings.put(state.globalSettings);
 
-      localStorage.setItem('ephone-theme', 'light');
-      applyTheme('light');
+      applyTheme('system', {});
 
       applyGlobalWallpaper();
       applyCPhoneWallpaper();

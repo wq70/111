@@ -246,7 +246,7 @@
 
     const timestampEl = document.createElement('span');
     timestampEl.className = 'timestamp';
-    timestampEl.textContent = formatTimestamp(msg.timestamp, chat.id);
+    timestampEl.textContent = formatTimestamp(window.StoryTime?.message(msg) ?? msg.timestamp, chat.id);
 
     let avatarSrc, avatarFrameSrc = '';
     if (isUser) {

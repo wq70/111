@@ -47,6 +47,8 @@
 
   function datedText(text, worldCalendar = false) {
     const value = String(text || '');
+    const full = value.match(/(?:\[|\()(\d{4})(\d{2})(?:\]\s*\[)?(\d{2})(?:\]|\))/);
+    if (full) return calendarTime(Number(full[1]), Number(full[2]), Number(full[3]));
     let match = value.match(/(?:\[|\()(\d{2})(\d{2})(\d{2})(?:\]|\))/);
     if (match) return calendarTime(2000 + Number(match[1]), Number(match[2]), Number(match[3]));
     match = value.match(worldCalendar ? /(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})/ : /(20\d{2})[-/.年](\d{1,2})[-/.月](\d{1,2})/);
@@ -62,7 +64,7 @@
 
   function datesInText(text, worldCalendar = false) {
     const dates = [];
-    for (const pattern of [/(?:\[|\()\d{6}(?:\]|\))/g, worldCalendar ? /\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}/g : /20\d{2}[-/.年]\d{1,2}[-/.月]\d{1,2}/g, /\[\d{4}\]\s*\[\d{2}\]/g]) {
+    for (const pattern of [/(?:\[|\()(?:\d{6}|\d{8})(?:\]|\))/g, worldCalendar ? /\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}/g : /20\d{2}[-/.年]\d{1,2}[-/.月]\d{1,2}/g, /\[(?:\d{4}|\d{6})\]\s*\[\d{2}\]/g]) {
       for (const match of String(text || '').matchAll(pattern)) {
         const date = datedText(match[0], worldCalendar);
         if (date) dates.push(date);

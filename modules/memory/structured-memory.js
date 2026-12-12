@@ -110,11 +110,11 @@ class StructuredMemoryManager {
     const validCodes = Object.keys(allCategories);
 
     for (const line of lines) {
-      // 匹配格式: [YYMMDD]分类代码:内容
-      const match = line.match(/^\[(\d{6})\]([A-Za-z0-9_]+):(.+)$/);
+      // 匹配格式: [YYYYMMDD]分类代码:内容
+      const match = line.match(/^\[((?:\d{8}|\d{6}))\]([A-Za-z0-9_]+):(.+)$/);
       if (match && validCodes.includes(match[2])) {
         entries.push({
-          date: match[1],
+          date: match[1].length === 6 && window.StoryTime && window.MemoryWorldTime?.clock(chat).enabled ? String(window.StoryTime.now(chat).getFullYear()).padStart(4,'0').slice(0,2) + match[1] : match[1],
           category: match[2],
           content: match[3].trim()
         });
@@ -160,7 +160,7 @@ class StructuredMemoryManager {
       const value = entry.content.substring(eqIndex + 1).trim();
       const existing = mem.facts[key];
       if (existing) {
-        const existingValues = existing.replace(/\(\d{6}\)$/, '').split('+').map(v => v.trim());
+        const existingValues = existing.replace(/\((?:\d{8}|\d{6})\)$/, '').split('+').map(v => v.trim());
         const newValues = value.split('+').map(v => v.trim());
         const merged = [...new Set([...existingValues, ...newValues])].join('+');
         mem.facts[key] = `${merged}(${entry.date})`;
@@ -171,8 +171,8 @@ class StructuredMemoryManager {
   }
 
   _mergeEvent(mem, entry) {
-    const yearMonth = entry.date.substring(0, 4);
-    const day = entry.date.substring(4, 6);
+    const yearMonth = entry.date.slice(0,-2);
+    const day = entry.date.slice(-2);
     const eventStr = `[${day}]${entry.content}`;
     if (mem.events[yearMonth]) {
       if (!mem.events[yearMonth].includes(eventStr)) {
@@ -190,7 +190,7 @@ class StructuredMemoryManager {
 
   _mergePlan(mem, entry) {
     const planStr = `${entry.content}(${entry.date})`;
-    const isDuplicate = mem.plans.some(p => p.replace(/\(\d{6}\)$/, '').trim() === entry.content.trim());
+    const isDuplicate = mem.plans.some(p => p.replace(/\((?:\d{8}|\d{6})\)$/, '').trim() === entry.content.trim());
     if (!isDuplicate) mem.plans.push(planStr);
   }
 
@@ -221,8 +221,8 @@ class StructuredMemoryManager {
       .map(([code, cat]) => `${code}=${cat.name}`)
       .join(' ');
 
-    const now = new Date();
-    const yy = String(now.getFullYear()).substring(2);
+    const now = window.StoryTime?.now(chat) || new Date();
+    const yy = String(now.getFullYear()).padStart(4,'0');
     const mm = String(now.getMonth() + 1).padStart(2, '0');
     const dd = String(now.getDate()).padStart(2, '0');
     const todayStr = `${yy}${mm}${dd}`;
@@ -231,8 +231,8 @@ class StructuredMemoryManager {
     output += `## 你的记忆数据库（压缩格式）
 以下是你的完整记忆档案。格式说明：
 - ${catDescriptions}
-- 日期格式为YYMMDD，如260105=2026年1月5日
-- 【【时间认知铁律】】今天具体的现实日期是：${todayFullStr}（格式为 ${todayStr}）。你【必须】在读取记忆时，将记忆的YYMMDD与今天的日期进行对比计算，准确分辨事情是发生在“昨天”、“一周前”还是“几个月前”，绝对不能把过去发生的事当成刚刚或昨天发生的！
+- 日期格式为YYYYMMDD，年份保留四位。旧六位记录使用原来的20YYMMDD格式。
+- 【【时间认知铁律】】本角色今天的日期是：${todayFullStr}（格式为 ${todayStr}）。你【必须】在读取记忆时，将记忆的YYYYMMDD与今天的日期进行对比计算，准确分辨事情是发生在“昨天”、“一周前”还是“几个月前”，绝对不能把过去发生的事当成刚刚或昨天发生的！
 - 你必须像读取自己的记忆一样理解这些数据，在对话中自然引用，不要提及"数据库"或"表格"。\n`;
 
     // 默认分类
@@ -343,6 +343,7 @@ class StructuredMemoryManager {
   }
 
   buildSummaryPrompt(chat, formattedHistory, timeRangeStr, overrides = {}) {
+      const exampleDate = (window.StoryTime?.day(window.StoryTime.now(chat)) || new Date().toISOString().slice(0,10)).replaceAll('-','');
       const userNickname = chat.settings.myNickname || (window.state && window.state.qzoneSettings ? window.state.qzoneSettings.nickname : '用户') || '用户';
 
       let summarySettingContext = '';
@@ -360,25 +361,25 @@ class StructuredMemoryManager {
 
       // 构建分类说明（包含自定义分类）
       let categoryDocs = `分类标签说明：
-  - F = 偏好/事实（格式：[YYMMDD]F:key=value，同一类信息用同一个key）
-    例：[260105]F:用户口味=草莓+抹茶
+  - F = 偏好/事实（格式：[YYYYMMDD]F:key=value，同一类信息用同一个key）
+    例：[${exampleDate}]F:用户口味=草莓+抹茶
   - E = 事件（发生了什么）
-    例：[260105]E:一起去公园散步,吃了草莓蛋糕
+    例：[${exampleDate}]E:一起去公园散步,吃了草莓蛋糕
   - D = 重要决定
-    例：[260105]D:决定每周五一起看电影
+    例：[${exampleDate}]D:决定每周五一起看电影
   - P = 计划/待办（未来要做的事）
-    例：[260105]P:下周六一起去京都旅行
+    例：[${exampleDate}]P:下周六一起去京都旅行
   - R = 关系变化（关系状态的转折点）
-    例：[260105]R:${userNickname}第一次叫我宝贝
+    例：[${exampleDate}]R:${userNickname}第一次叫我宝贝
   - M = 情绪节点（重要的情感时刻）
-    例：[260105]M:因为忘记约定吵架了,后来道歉和好`;
+    例：[${exampleDate}]M:因为忘记约定吵架了,后来道歉和好`;
 
       // 添加自定义分类说明
       const customCats = Object.entries(categories).filter(([_, c]) => c.isCustom);
       if (customCats.length > 0) {
         categoryDocs += '\n\n# 自定义分类（也请积极使用）';
         for (const [code, cat] of customCats) {
-          categoryDocs += `\n- ${code} = ${cat.name}（格式：[YYMMDD]${code}:内容）`;
+          categoryDocs += `\n- ${code} = ${cat.name}（格式：[YYYYMMDD]${code}:内容）`;
         }
       }
 
@@ -393,7 +394,7 @@ class StructuredMemoryManager {
           : window.state.globalSettings.customSummaryPrompt;
         if (overrides.customTemplate !== undefined || (customSummaryPrompt && customSummaryPrompt.trim())) {
         // 使用用户自定义提示词，替换占位符变量
-        return customSummaryPrompt
+        return customSummaryPrompt.replace(/\bYYMMDD\b/g,'YYYYMMDD')
           .replace(/\{\{角色名\}\}/g, chat.originalName)
           .replace(/\{\{用户昵称\}\}/g, userNickname)
           .replace(/\{\{用户人设\}\}/g, chat.settings.myPersona || '未设置')
@@ -417,7 +418,7 @@ class StructuredMemoryManager {
   ${timeRangeStr}
 
   # 输出格式（严格遵守）
-  每行一条，格式为：[YYMMDD]分类标签:内容
+  每行一条，格式为：[YYYYMMDD]分类标签:内容
 
   ${categoryDocs}
 
@@ -446,7 +447,7 @@ class StructuredMemoryManager {
   → 如果都是"否"，就不要提取
 
   ## 4. 格式要求
-  - 【日期准确】：根据每条消息的完整日期和事件原文确定日期，相对日期参照说这句话的消息日期，不用总结当天兜底，格式YYMMDD。
+  - 【日期准确】：根据每条消息的完整日期和事件原文确定日期，相对日期参照说这句话的消息日期，不用总结当天兜底，格式YYYYMMDD。
   - 【F类用key=value】：同类信息归到同一个key下，多个值用+连接
   - 【简短但完整】：每条尽量简短，但不能丢失关键信息
   - 【第一人称】：从"${chat.originalName}"的视角记录
@@ -537,8 +538,8 @@ class StructuredMemoryManager {
 
     const eventItems = [];
     for (const ym of Object.keys(mem.events).sort()) {
-      const year = '20' + ym.substring(0, 2);
-      const month = ym.substring(2, 4);
+      const year = ym.length===6 ? ym.slice(0,4) : '20' + ym.slice(0,2);
+      const month = ym.slice(-2);
       mem.events[ym].split('|').forEach(evt => {
         eventItems.push({ display: `${year}年${month}月 ${evt}`, yearMonth: ym, raw: evt });
       });
@@ -727,12 +728,14 @@ class StructuredMemoryManager {
 
   addManualEntry(chat, categoryCode, content, date = null) {
     if (!date) {
-      const now = new Date();
-      const yy = String(now.getFullYear()).substring(2);
+      const now = window.StoryTime?.now(chat) || new Date();
+      const yy = String(now.getFullYear()).padStart(4,'0');
       const mm = String(now.getMonth() + 1).padStart(2, '0');
       const dd = String(now.getDate()).padStart(2, '0');
       date = `${yy}${mm}${dd}`;
     }
+    const manual = this.getStructuredMemory(chat);
+    manual._manualDates = [...new Set([...(manual._manualDates || []),date])];
     const entry = { date, category: categoryCode, content };
     this.mergeEntries(chat, [entry]);
   }
@@ -758,7 +761,8 @@ class StructuredMemoryManager {
   getDebugInfo(chat) {
     if (!chat) return null;
     const lastTimestamp = chat.lastStructuredMemoryTimestamp || 0;
-    const lastDate = lastTimestamp ? new Date(lastTimestamp).toLocaleString('zh-CN') : '从未更新';
+    const lastMessage = chat.history?.find(m=>m.timestamp===lastTimestamp);
+    const lastDate = lastTimestamp ? new Date(window.StoryTime?.message(lastMessage) ?? lastTimestamp).toLocaleString('zh-CN') : '从未更新';
     // 只统计非隐藏消息（与聊天详情保持一致）
     const totalMessages = chat.history ? chat.history.filter(m => !m.isHidden).length : 0;
     // 统计上次总结后的非隐藏消息（除了内心独白）

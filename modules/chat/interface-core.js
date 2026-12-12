@@ -221,14 +221,15 @@
     hideLoader(messagesContainer);
 
     const fragment = document.createDocumentFragment();
-    let lastTimestamp = 0;
+    let lastTimestamp = null;
 
     for (const msg of messagesToRender) {
       if (!msg.isHidden) {
-        if (lastTimestamp > 0 && (msg.timestamp - lastTimestamp > 600000)) {
-          fragment.appendChild(createSystemTimestampElement(msg.timestamp));
+        const storyStamp = window.StoryTime?.message(msg) ?? msg.timestamp;
+        if (lastTimestamp !== null && Math.abs(storyStamp - lastTimestamp) > 600000) {
+          fragment.appendChild(createSystemTimestampElement(storyStamp,chat));
         }
-        lastTimestamp = msg.timestamp;
+        lastTimestamp = storyStamp;
       }
       const messageEl = await createMessageElement(msg, chat, true);
 
@@ -317,8 +318,7 @@
     const chatScreen = document.getElementById('chat-interface-screen');
     const individualBg = chat.settings.background;
     const globalBg = state.globalSettings.globalChatBackground;
-    const isDarkMode = document.getElementById('phone-screen').classList.contains('dark-mode');
-    const defaultColor = isDarkMode ? '#000000' : '#f0f2f5';
+    chatScreen.classList.toggle('has-chat-wallpaper', !!(individualBg || globalBg));
 
     if (individualBg) {
       chatScreen.style.backgroundImage = `url("${individualBg}")`;
@@ -328,7 +328,7 @@
       chatScreen.style.backgroundColor = 'transparent';
     } else {
       chatScreen.style.backgroundImage = 'none';
-      chatScreen.style.backgroundColor = defaultColor;
+      chatScreen.style.backgroundColor = 'var(--chat-page-bg, #f0f2f5)';
     }
 
 
@@ -442,17 +442,18 @@
 
 
     const fragment = document.createDocumentFragment();
-    let lastTimestamp = 0;
+    let lastTimestamp = null;
 
 
     for (const msg of initialMessages) {
 
       if (!msg.isHidden) {
-        if (lastTimestamp > 0 && (msg.timestamp - lastTimestamp > 600000)) {
+        const storyStamp = window.StoryTime?.message(msg) ?? msg.timestamp;
+        if (lastTimestamp !== null && Math.abs(storyStamp - lastTimestamp) > 600000) {
 
-          fragment.appendChild(createSystemTimestampElement(msg.timestamp));
+          fragment.appendChild(createSystemTimestampElement(storyStamp,chat));
         }
-        lastTimestamp = msg.timestamp;
+        lastTimestamp = storyStamp;
       }
 
 
@@ -597,16 +598,17 @@
 
     let timestampOfFirstVisible = firstVisibleMessage ? parseInt(firstVisibleMessage.dataset.timestamp) : 0;
 
-    let lastTimestampInNewBatch = 0;
+    let lastTimestampInNewBatch = null;
 
 
     messagesToPrepend.forEach((msg, index) => {
       if (!msg.isHidden) {
 
-        if (lastTimestampInNewBatch > 0 && (msg.timestamp - lastTimestampInNewBatch > 600000)) {
-          fragment.appendChild(createSystemTimestampElement(msg.timestamp));
+        const storyStamp = window.StoryTime?.message(msg) ?? msg.timestamp;
+        if (lastTimestampInNewBatch !== null && Math.abs(storyStamp - lastTimestampInNewBatch) > 600000) {
+          fragment.appendChild(createSystemTimestampElement(storyStamp,chat));
         }
-        lastTimestampInNewBatch = msg.timestamp;
+        lastTimestampInNewBatch = storyStamp;
       }
 
       const element = messageElements[index];
@@ -615,8 +617,9 @@
       }
     });
 
-    if (timestampOfFirstVisible > 0 && (timestampOfFirstVisible - lastTimestampInNewBatch > 600000)) {
-      fragment.appendChild(createSystemTimestampElement(timestampOfFirstVisible));
+    timestampOfFirstVisible = window.StoryTime?.message(chatMessageReferences.get(firstVisibleMessage)) ?? timestampOfFirstVisible;
+    if (timestampOfFirstVisible && lastTimestampInNewBatch !== null && Math.abs(timestampOfFirstVisible - lastTimestampInNewBatch) > 600000) {
+      fragment.appendChild(createSystemTimestampElement(timestampOfFirstVisible,chat));
     }
 
 

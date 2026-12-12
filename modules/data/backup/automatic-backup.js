@@ -81,6 +81,7 @@
         if (partMatch) {
           const compressed = file.name.endsWith('.gz');
           const baseName = partMatch[1];
+          const partNum = Number(partMatch[2]);
           const key = 'parts:' + baseName + (compressed ? '.json.gz' : '.json');
           const display = baseName + (compressed ? ' · 大数据备份' : ' · 普通备份');
           if (!backupSets.has(key)) backupSets.set(key, { type: 'multipart', display, parts: [] });

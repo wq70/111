@@ -723,7 +723,7 @@
               originalMsg.status = 'declined';
               originalMsg.responderId = msgData.actorId;
               originalMsg.responderName = msgData.name;
-              await processTransaction(originalMsg.amount, 'income', `转账退款-${chat.name}`);
+              await processTransaction(originalMsg.amount, 'income', `转账退款-${chat.name}`, chat.id);
               const refundMessage = {
                 role: 'assistant',
                 senderName: msgData.name || chat.name,
