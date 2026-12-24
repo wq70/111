@@ -385,6 +385,9 @@
             }
 
             content = `[${sender} 转发了 @${originalAuthorName} 的动态 ${repostComment}【原动态内容: ${originalContentSummary}】]`;
+          } else if (msg.role === 'assistant' && msg.type === 'waimai_order') {
+            if (msg.isHidden) return null;
+            content = prefix + JSON.stringify([{ type: msg.type, ...assistantOrderDetails(msg) }]);
           } else if (msg.type === 'waimai_request') {
             const { user } = window.RemarkNames.participantNames(chat);
             const requester = msg.role === 'user' ? user : window.RemarkNames.eventName(chat, msg.senderName, msg.senderId);
@@ -613,6 +616,9 @@
             let line = `${msg.role === 'user' ? myNickname : chat.name}: `;
             if (msg.type === 'offline_text') {
               line += `「${msg.dialogue || ''}」 ${msg.description || ''}`;
+            } else if (msg.role === 'assistant' && msg.type === 'waimai_order') {
+              if (msg.isHidden || !filteredHistory.includes(msg)) return '';
+              line += JSON.stringify({ type: msg.type, ...assistantOrderDetails(msg) });
             } else {
               line += String(msg.content);
             }
@@ -773,6 +779,8 @@
               if (msg.type === 'sticker') {
 
                 assistantMsgObject.meaning = msg.meaning;
+              } else if (msg.type === 'waimai_order') {
+                Object.assign(assistantMsgObject, assistantOrderDetails(msg));
               } else if (msg.type === 'waimai_request') {
                 assistantMsgObject.productInfo = msg.productInfo;
                 assistantMsgObject.amount = msg.amount;

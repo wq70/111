@@ -183,6 +183,7 @@ ${linkedContents}
       systemPrompt += window.CharacterIdentity.buildContext(chat);
       if (network) systemPrompt = await network.complete(systemPrompt, chat, { baseline: worldBookContent, renderEntry: renderMacroEntry });
       systemPrompt += window.RemarkNames.narrationGuidance(chat);
+      systemPrompt += window.VideoGeneration?.prompt(chat, false, false) || '';
       let messagesPayload = filteredHistory.map(msg => ({
         role: 'user',
         content: `${getDisplayNameInGroup(chat, msg.senderName, msg.senderId)}: ${msg.content}`
@@ -326,6 +327,9 @@ ${linkedContents}
               content: msgData.description,
               image_prompt: msgData.image_prompt
             };
+            break;
+          case 'ai_video':
+            aiMessage = await window.VideoGeneration?.message(chat, msgData, baseMessage);
             break;
           case 'naiimag':
             try {

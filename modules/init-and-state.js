@@ -653,6 +653,7 @@ if (!window.__appBootstrapStarted) {
     
     showScreen('home-screen');
     window.__appInitCompleted = true;
+    window.dispatchEvent(new Event('ephone-video-ready'));
     } finally {
       window.__appInitInProgress = false;
     }

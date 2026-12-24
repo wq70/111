@@ -548,6 +548,7 @@ ${qzoneOnly ? '' : `
     systemPrompt += window.CharacterIdentity.buildContext(chat);
     if (window.CharacterNetwork) systemPrompt = await window.CharacterNetwork.complete(systemPrompt, chat, { baseline: worldBookContent });
     systemPrompt += window.RemarkNames.narrationGuidance(chat);
+    systemPrompt += window.VideoGeneration?.prompt(chat, qzoneOnly || isBackgroundQzoneOnly(chat)) || '';
     const messagesPayload = [{
       role: 'system',
       content: systemPrompt
@@ -623,6 +624,7 @@ ${qzoneOnly ? '' : `
 
       let hasSentNotification = false;
       let sentAssistantPhoto = false;
+      let sentVideo = false;
 
       const processedActions = [];
       for (const action of responseArray) {
@@ -664,6 +666,10 @@ ${qzoneOnly ? '' : `
 
         let notificationText = null;
         switch (action.type) {
+          case 'ai_video':
+            aiMessage = await window.VideoGeneration?.message(chat, action, baseMessage);
+            sentVideo ||= Boolean(aiMessage);
+            break;
           case 'send_file':
           case 'edit_file':
             aiMessage = await window.ChatFiles?.createAssistantFile(chat, action, baseMessage, filteredHistory);
@@ -777,6 +783,7 @@ ${qzoneOnly ? '' : `
               authorGroupId: chat.groupId,
               visibleGroupIds: null
             };
+            if (newPost.type === 'ai_video' && !await window.VideoGeneration?.post(chat, action, newPost)) continue;
             await db.qzonePosts.add(newPost);
             updateUnreadIndicator(unreadPostsCount + 1);
             console.log(`后台活动: 角色 "${chat.name}" 发布了动态`);
@@ -1042,17 +1049,18 @@ ${qzoneOnly ? '' : `
           if (!fileAction) chat.history.push(aiMessage);
           chat.unreadCount = (chat.unreadCount || 0) + 1;
           if (!hasSentNotification) {
-            let notificationText = aiMessage.type === 'ai_image' || aiMessage.imageReference ? '[图片]' : (aiMessage.content || '');
+            let notificationText = aiMessage.type === 'ai_video' ? '[视频]' :
+              aiMessage.type === 'ai_image' || aiMessage.imageReference ? '[图片]' : (aiMessage.content || '');
             showNotification(chatId, notificationText);
             hasSentNotification = true;
           }
         }
       }
       await db.chats.put(chat);
-      if (sentAssistantPhoto && state.activeChatId === chatId && !document.hidden &&
+      if ((sentAssistantPhoto || sentVideo) && state.activeChatId === chatId && !document.hidden &&
           document.getElementById('chat-interface-screen').classList.contains('active')) {
         await renderChatInterface(chatId);
-        window.CharacterImageReferences?.showAssistantPhotoNotice(chatId);
+        if (sentAssistantPhoto) window.CharacterImageReferences?.showAssistantPhotoNotice(chatId);
       }
 
     } catch (error) {

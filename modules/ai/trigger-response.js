@@ -567,6 +567,19 @@ ${linkedContents}
         `;
       }
 
+      // 角色下单卡片的详情单独保存，不在普通消息正文里。
+      function assistantOrderDetails(msg) {
+        const recipientName = chat.isGroup
+          ? window.RemarkNames.eventName(chat, msg.recipientName, msg.recipientId)
+          : window.RemarkNames.participantNames(chat).user;
+        return {
+          productInfo: msg.productInfo,
+          amount: msg.amount,
+          greeting: msg.greeting,
+          recipientName: recipientName || undefined
+        };
+      }
+
       let linkedMemoryContext = '';
 
       let offlinePresetContext = '';
@@ -1008,6 +1021,9 @@ ${rules}
             }
 
             content = `[${sender} 转发了 @${originalAuthorName} 的动态 ${repostComment}【原动态内容: ${originalContentSummary}】]`;
+          } else if (msg.role === 'assistant' && msg.type === 'waimai_order') {
+            if (msg.isHidden) return null;
+            content = prefix + JSON.stringify([{ type: msg.type, ...assistantOrderDetails(msg) }]);
           } else if (msg.type === 'waimai_request') {
             const { user } = window.RemarkNames.participantNames(chat);
             const requester = msg.role === 'user' ? user : window.RemarkNames.eventName(chat, msg.senderName, msg.senderId);
@@ -1236,6 +1252,9 @@ ${rules}
             let line = `${msg.role === 'user' ? myNickname : chat.name}: `;
             if (msg.type === 'offline_text') {
               line += `「${msg.dialogue || ''}」 ${msg.description || ''}`;
+            } else if (msg.role === 'assistant' && msg.type === 'waimai_order') {
+              if (msg.isHidden || !filteredHistory.includes(msg)) return '';
+              line += JSON.stringify({ type: msg.type, ...assistantOrderDetails(msg) });
             } else {
               line += String(msg.content);
             }
@@ -1396,6 +1415,8 @@ ${rules}
               if (msg.type === 'sticker') {
 
                 assistantMsgObject.meaning = msg.meaning;
+              } else if (msg.type === 'waimai_order') {
+                Object.assign(assistantMsgObject, assistantOrderDetails(msg));
               } else if (msg.type === 'waimai_request') {
                 assistantMsgObject.productInfo = msg.productInfo;
                 assistantMsgObject.amount = msg.amount;
@@ -2261,6 +2282,8 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
               if (msg.type === 'sticker') {
 
                 assistantMsgObject.meaning = msg.meaning;
+              } else if (msg.type === 'waimai_order') {
+                Object.assign(assistantMsgObject, assistantOrderDetails(msg));
               } else if (msg.type === 'waimai_request') {
                 assistantMsgObject.productInfo = msg.productInfo;
                 assistantMsgObject.amount = msg.amount;
@@ -2394,6 +2417,7 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
       // 信息关闭时返回空串，不增加任何短信能力提示词或专属上下文。
       if (window.SmsEngine && !chat.isGroup) systemPrompt += await window.SmsEngine.qqContext(chat);
       systemPrompt += window.CharacterImageReferences?.assistantPhotoPrompt(chat) || '';
+      if (!isPreview && !options.wechatProfile) systemPrompt += window.VideoGeneration?.prompt(chat) || '';
       if (window.ChatFiles) {
         const fileContext = await window.ChatFiles.modelMessage(chat, filteredHistory);
         if (!isPreview && !options.candidateContent) systemPrompt += window.ChatFiles.prompt(chat);
@@ -3032,6 +3056,9 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
         if (assistantPhoto?.image) {
           aiMessage = {...baseMessage, ...assistantPhoto.image};
         } else switch (msgData.type) {
+          case 'ai_video':
+            aiMessage = await window.VideoGeneration?.message(chat, msgData, baseMessage);
+            break;
           case 'send_file':
           case 'edit_file':
             aiMessage = await window.ChatFiles?.createAssistantFile(chat, msgData, baseMessage, filteredHistory);
@@ -3806,6 +3833,7 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
 
 
 
+            if (newPost.type === 'ai_video' && !await window.VideoGeneration?.post(chat, msgData, newPost)) continue;
             if (msgData.postType === 'naiimag' && msgData.prompt) {
               try {
 
@@ -5459,6 +5487,9 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
               case 'waimai_request':
                 notificationText = `[收到一个外卖代付请求]`;
                 break;
+              case 'ai_video':
+                notificationText = '[视频]';
+                break;
               case 'ai_image':
               case 'naiimag':
               case 'googleimag':
@@ -5492,6 +5523,9 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
                 break;
               case 'waimai_request':
                 notificationText = `[收到一个外卖代付请求]`;
+                break;
+              case 'ai_video':
+                notificationText = '[视频]';
                 break;
               case 'ai_image':
               case 'naiimag':

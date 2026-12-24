@@ -567,6 +567,19 @@ ${linkedContents}
         `;
       }
 
+      // 角色下单卡片的详情单独保存，不在普通消息正文里。
+      function assistantOrderDetails(msg) {
+        const recipientName = chat.isGroup
+          ? window.RemarkNames.eventName(chat, msg.recipientName, msg.recipientId)
+          : window.RemarkNames.participantNames(chat).user;
+        return {
+          productInfo: msg.productInfo,
+          amount: msg.amount,
+          greeting: msg.greeting,
+          recipientName: recipientName || undefined
+        };
+      }
+
       let linkedMemoryContext = '';
 
       let offlinePresetContext = '';

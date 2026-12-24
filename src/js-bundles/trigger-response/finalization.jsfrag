@@ -687,6 +687,9 @@
               case 'waimai_request':
                 notificationText = `[收到一个外卖代付请求]`;
                 break;
+              case 'ai_video':
+                notificationText = '[视频]';
+                break;
               case 'ai_image':
               case 'naiimag':
               case 'googleimag':
@@ -720,6 +723,9 @@
                 break;
               case 'waimai_request':
                 notificationText = `[收到一个外卖代付请求]`;
+                break;
+              case 'ai_video':
+                notificationText = '[视频]';
                 break;
               case 'ai_image':
               case 'naiimag':

@@ -77,6 +77,7 @@
         id: 'main',
         embeddingConfig: state.apiConfig.embeddingConfig,
         videoUnderstanding: state.apiConfig.videoUnderstanding,
+        videoGeneration: state.apiConfig.videoGeneration,
         ...window.ttsProvider.apiFields({ ...state.apiConfig, ...preset }),
         proxyUrl: preset.proxyUrl,
         apiKey: preset.apiKey,

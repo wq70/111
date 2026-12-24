@@ -324,13 +324,80 @@ window.FreeHomeLayout = (() => {
   function openClassicWidgetCopy() {
     openLibrary();
   }
+  function appLocations() {
+    const locations = new Map(layout.dock.map(key => [key, '底部固定栏']));
+    layout.pages.forEach((items, index) => {
+      const position = `第 ${index + 1} 页`;
+      items.slice().sort((a, b) => a.y - b.y || a.x - b.x).forEach(item => {
+        if (item.kind === 'app') locations.set(item.key, position);
+        if (item.kind === 'folder') item.apps.forEach(key => locations.set(key, `${position} · ${item.name}`));
+      });
+    });
+    return locations;
+  }
   function openAppLibrary() {
-    const used = new Set(layout.dock);
-    layout.pages.flat().forEach(item => { if (item.kind === 'app') used.add(item.key); if (item.kind === 'folder') item.apps.forEach(key => used.add(key)); });
+    const used = appLocations();
     const actions = [...registry].filter(([key]) => !used.has(key)).map(([key, entry]) => [entry.name, () => {
       remember(); const spot = firstFree(layout.pages[page], 1, 1); layout.pages[page].push(makeItem('app', key, spot.x, spot.y)); save(); render();
     }]);
     showSheet('添加 App', actionList(actions.length ? actions : [['所有 App 已在桌面', () => {}]]));
+  }
+  function removeApps(selected) {
+    if (!selected.size) return;
+    // 一次操作只保存一份历史，撤销时还原原来的页面、文件夹和固定栏位置。
+    remember();
+    layout.dock = layout.dock.filter(key => !selected.has(key));
+    layout.pages = layout.pages.map(items => items.filter(item => {
+      if (item.kind === 'app') return !selected.has(item.key);
+      if (item.kind !== 'folder') return true;
+      const remaining = item.apps.filter(key => !selected.has(key));
+      if (remaining.length === item.apps.length) return true;
+      if (!remaining.length) return false;
+      if (remaining.length === 1) {
+        item.kind = 'app'; item.key = remaining[0];
+        delete item.apps; delete item.name;
+      } else item.apps = remaining;
+      return true;
+    }));
+    closeSheet(); save(); render();
+    status(`已移除 ${selected.size} 个图标`);
+  }
+  function openAppRemoval() {
+    const locations = appLocations();
+    const panel = document.createElement('div');
+    panel.className = 'free-app-removal';
+    const note = document.createElement('p');
+    note.textContent = locations.size ? '数据会保留，可用「添加 App」找回图标。' : '桌面上没有可移除的 App';
+    panel.append(note);
+    if (!locations.size) return showSheet('删除 App', panel, true);
+
+    const selected = new Set();
+    const list = document.createElement('div');
+    list.className = 'free-app-removal-list';
+    const confirm = document.createElement('button');
+    confirm.type = 'button';
+    confirm.disabled = true;
+    confirm.textContent = '从桌面移除';
+    confirm.onclick = () => removeApps(selected);
+    locations.forEach((position, key) => {
+      const row = document.createElement('label');
+      const name = document.createElement('span');
+      name.textContent = registry.get(key)?.name || key;
+      const location = document.createElement('small');
+      location.textContent = position;
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.value = key;
+      checkbox.onchange = () => {
+        if (checkbox.checked) selected.add(key); else selected.delete(key);
+        confirm.disabled = !selected.size;
+        confirm.textContent = selected.size ? `移除 ${selected.size} 个图标` : '从桌面移除';
+      };
+      row.append(name, location, checkbox);
+      list.append(row);
+    });
+    panel.append(list, confirm);
+    showSheet('删除 App', panel, true);
   }
   async function editWidget(item) {
     if (item.key.startsWith('custom:')) return window.CustomWidgetStudio?.openInstanceSettings(item.key.slice(7), item.id);
@@ -646,7 +713,14 @@ window.FreeHomeLayout = (() => {
   }
   function build() {
     root = document.createElement('div'); root.id = 'free-home';
-    root.innerHTML = `<div class="free-home-toolbar"><button id="free-home-edit" type="button">完成</button><button id="free-home-undo" type="button">撤销</button><button id="free-home-reset" type="button">重置布局</button></div><div id="free-home-pages"></div><div id="free-home-dots"></div><div class="free-home-controls"><button id="free-home-add-app" type="button">添加 App</button><button id="free-home-add-widget" type="button">添加小组件</button><button id="free-home-add-page" type="button">新增页</button><button id="free-home-manage" type="button">管理页</button><button id="free-home-switch" type="button">切换布局</button></div><div id="free-home-dock"></div><div id="free-home-status" role="status" aria-live="polite"></div><div id="free-home-sheet" hidden><div class="free-home-sheet-card"><div class="free-home-sheet-head"><strong id="free-home-sheet-title"></strong><button id="free-home-sheet-close" type="button" aria-label="关闭">×</button></div><div id="free-home-sheet-body"></div></div></div>`;
+    root.innerHTML = `<div class="free-home-toolbar"><button id="free-home-edit" type="button">完成</button><button id="free-home-undo" type="button">撤销</button><button id="free-home-reset" type="button">重置布局</button></div><div id="free-home-pages"></div><div id="free-home-dots"></div><div class="free-home-controls">
+      <button id="free-home-add-app" type="button">添加 App</button>
+      <button id="free-home-remove-app" type="button">删除 App</button>
+      <button id="free-home-add-widget" type="button">添加小组件</button>
+      <button id="free-home-add-page" type="button">新增页</button>
+      <button id="free-home-manage" type="button">管理页</button>
+      <button id="free-home-switch" type="button">切换布局</button>
+    </div><div id="free-home-dock"></div><div id="free-home-status" role="status" aria-live="polite"></div><div id="free-home-sheet" hidden><div class="free-home-sheet-card"><div class="free-home-sheet-head"><strong id="free-home-sheet-title"></strong><button id="free-home-sheet-close" type="button" aria-label="关闭">×</button></div><div id="free-home-sheet-body"></div></div></div>`;
     $('home-screen').append(root);
     // 菜单在两种桌面共用，必须位于可被隐藏的自由布局容器之外。
     $('home-screen').append($('free-home-sheet'));
@@ -654,6 +728,7 @@ window.FreeHomeLayout = (() => {
     $('free-home-undo').onclick = () => { if (!history.length) return; layout = history.pop(); page = Math.min(page, layout.pages.length - 1); save(); render(); };
     $('free-home-reset').onclick = resetLayout;
     $('free-home-add-app').onclick = openAppLibrary;
+    $('free-home-remove-app').onclick = openAppRemoval;
     $('free-home-add-widget').onclick = openLibrary;
     $('free-home-add-page').onclick = addPage;
     $('free-home-manage').onclick = pageMenu;

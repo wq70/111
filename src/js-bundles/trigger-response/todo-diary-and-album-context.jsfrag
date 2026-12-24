@@ -68,6 +68,8 @@
               if (msg.type === 'sticker') {
 
                 assistantMsgObject.meaning = msg.meaning;
+              } else if (msg.type === 'waimai_order') {
+                Object.assign(assistantMsgObject, assistantOrderDetails(msg));
               } else if (msg.type === 'waimai_request') {
                 assistantMsgObject.productInfo = msg.productInfo;
                 assistantMsgObject.amount = msg.amount;
@@ -201,6 +203,7 @@
       // 信息关闭时返回空串，不增加任何短信能力提示词或专属上下文。
       if (window.SmsEngine && !chat.isGroup) systemPrompt += await window.SmsEngine.qqContext(chat);
       systemPrompt += window.CharacterImageReferences?.assistantPhotoPrompt(chat) || '';
+      if (!isPreview && !options.wechatProfile) systemPrompt += window.VideoGeneration?.prompt(chat) || '';
       if (window.ChatFiles) {
         const fileContext = await window.ChatFiles.modelMessage(chat, filteredHistory);
         if (!isPreview && !options.candidateContent) systemPrompt += window.ChatFiles.prompt(chat);
@@ -839,6 +842,9 @@
         if (assistantPhoto?.image) {
           aiMessage = {...baseMessage, ...assistantPhoto.image};
         } else switch (msgData.type) {
+          case 'ai_video':
+            aiMessage = await window.VideoGeneration?.message(chat, msgData, baseMessage);
+            break;
           case 'send_file':
           case 'edit_file':
             aiMessage = await window.ChatFiles?.createAssistantFile(chat, msgData, baseMessage, filteredHistory);

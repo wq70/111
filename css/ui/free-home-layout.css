@@ -50,6 +50,7 @@
 #free-home-dock .free-home-item { width:100%; }
 #free-home-status { position:absolute; z-index:1020; bottom:calc(106px + env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); max-width:80%; border-radius:12px; padding:0 10px; background:#222c; color:#fff; font-size:12px; line-height:24px; text-align:center; pointer-events:none; }
 #free-home-status:empty { display:none; }
+#free-home.is-editing #free-home-status { bottom:calc(164px + env(safe-area-inset-bottom)); }
 #free-home-sheet[hidden] { display:none; }
 #free-home-sheet { position:absolute; inset:0; z-index:1030; display:flex; align-items:center; justify-content:center; padding:16px; box-sizing:border-box; background:#0006; }
 #free-home-sheet.is-centered { align-items:center; padding:16px; box-sizing:border-box; }
@@ -60,6 +61,57 @@
 .free-home-sheet-head button { border:0; background:none; color:#666; font-size:25px; line-height:24px; padding:0 4px; }
 #free-home-sheet-body { min-height:0; overflow-y:auto; padding-top:10px; }
 .free-home-actions { display:flex; flex-direction:column; gap:7px; }
+.free-home-sheet-card:has(.free-app-removal) {
+  background:var(--secondary-bg);
+  color:var(--text-primary);
+  max-height:min(80dvh, 580px, 100%);
+}
+#free-home-sheet-body:has(> .free-app-removal) {
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
+}
+.free-app-removal {
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+  gap:12px;
+  color:var(--text-primary);
+}
+.free-app-removal p { margin:0; font-size:13px; line-height:1.5; }
+.free-app-removal-list {
+  min-height:0;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  border-block:1px solid var(--border-color);
+}
+.free-app-removal-list label {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  min-height:48px;
+  padding:4px 2px;
+  box-sizing:border-box;
+  font-size:15px;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+}
+.free-app-removal-list label + label { border-top:1px solid var(--border-color); }
+.free-app-removal-list small { margin-left:auto; max-width:50%; text-align:right; font-size:12px; opacity:.7; }
+.free-app-removal-list input { flex:none; width:20px; height:20px; margin:0; accent-color:var(--accent-color); cursor:pointer; }
+.free-app-removal button {
+  flex:none;
+  min-height:44px;
+  border:0;
+  border-radius:12px;
+  font:inherit;
+  font-size:15px;
+  font-weight:600;
+  background:var(--text-primary);
+  color:var(--secondary-bg);
+  cursor:pointer;
+}
+.free-app-removal button:disabled { background:var(--primary-bg); color:var(--text-secondary); cursor:default; }
 .free-home-actions button { text-align:left; border:1px solid #e5e5ea; border-radius:10px; background:#fff; color:#24242a; padding:10px 12px; font-size:13px; }
 .free-folder-apps { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px 6px; padding:12px 2px 18px; }
 .free-folder-app { appearance:none; border:0; background:none; min-width:0; display:flex; flex-direction:column; align-items:center; gap:5px; font:inherit; color:#333; cursor:pointer; }
@@ -152,5 +204,10 @@
 }
 
 @media (max-width:375px) { #home-screen.free-home-active { padding-left:6px; padding-right:6px; } .free-home-icon { height:50px; width:50px; } .free-home-controls { gap:3px; } .free-home-controls button { padding:5px 5px; font-size:10px; } .home-layout-setting:not(.home-layout-preset-item) { flex-wrap:wrap; } .home-layout-setting:not(.home-layout-preset-item) .settings-right { width:100%; } }
+@media (max-width:460px) {
+  .is-editing .free-home-controls { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); padding:4px 0 8px; }
+  .free-home-controls button { min-height:34px; font-size:12px; }
+  #free-home.is-editing #free-home-status { bottom:calc(212px + env(safe-area-inset-bottom)); }
+}
 @supports (touch-action:pan-y) { #home-screen-pages-container { touch-action:pan-y; } }
 @media (prefers-reduced-motion:reduce) { .is-editing .free-home-item, .is-centered .free-home-sheet-card { animation:none; } }

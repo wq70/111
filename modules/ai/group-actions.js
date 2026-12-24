@@ -405,6 +405,7 @@ ${qzoneOnly ? `
     systemPrompt += window.CharacterIdentity.buildContext(chat);
     if (window.CharacterNetwork) systemPrompt = await window.CharacterNetwork.complete(systemPrompt, chat, { baseline: worldBookContent });
     systemPrompt += window.RemarkNames.narrationGuidance(chat);
+    systemPrompt += window.VideoGeneration?.prompt(chat, qzoneOnly || isBackgroundQzoneOnly(chat)) || '';
     const recentHistoryForPayload = chat.history.filter(m => !m.isHidden).slice(-10);
     const messagesPayload = [{
       role: 'system',
@@ -478,6 +479,7 @@ ${qzoneOnly ? `
 
       let hasPerformedMajorAction = false;
       let notificationContent = '';
+      let sentVideo = false;
       let notificationSender = '';
 
       const processedActions = [];
@@ -610,6 +612,10 @@ ${qzoneOnly ? `
 
 
         switch (action.type) {
+          case 'ai_video':
+            aiMessage = await window.VideoGeneration?.message(chat, action, baseMessage);
+            sentVideo ||= Boolean(aiMessage);
+            break;
           case 'send_file':
           case 'edit_file':
             aiMessage = await window.ChatFiles?.createAssistantFile(chat, action, baseMessage, filteredHistory);
@@ -716,6 +722,7 @@ ${qzoneOnly ? `
               authorOriginalName: action.name,
               visibleGroupIds: null
             };
+            if (newPost.type === 'ai_video' && !await window.VideoGeneration?.post(chat, action, newPost)) break;
             await db.qzonePosts.add(newPost);
             updateUnreadIndicator(unreadPostsCount + 1);
             visibleSystemMessage = {
@@ -806,7 +813,8 @@ ${qzoneOnly ? `
           if (aiMessage.type !== 'file_message') chat.history.push(aiMessage);
           if (!notificationSender) {
             notificationSender = senderDisplayName;
-            notificationContent = aiMessage.type === 'ai_image' ? '[图片]' : (aiMessage.content || `[${aiMessage.type}]`);
+            notificationContent = aiMessage.type === 'ai_video' ? '[视频]' :
+              aiMessage.type === 'ai_image' ? '[图片]' : (aiMessage.content || `[${aiMessage.type}]`);
           }
         }
         hasPerformedMajorAction = true;
@@ -821,6 +829,10 @@ ${qzoneOnly ? `
           showNotification(chatId, `${notificationSender}: ${notificationContent}`);
         }
         await db.chats.put(chat);
+        if (sentVideo && state.activeChatId === chatId && !document.hidden &&
+            document.getElementById('chat-interface-screen')?.classList.contains('active')) {
+          await renderChatInterface(chatId);
+        }
       }
 
     } catch (error) {

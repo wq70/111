@@ -307,6 +307,9 @@
     } else if (msg.type === 'mcp_activity' && window.mcpManager && typeof window.mcpManager.renderMessageCard === 'function') {
       bubble.classList.add('is-card-like', 'is-mcp-activity');
       contentHtml = window.mcpManager.renderMessageCard(msg);
+    } else if (msg.type === 'ai_video' && window.VideoGeneration) {
+      bubble.classList.add('is-card-like', 'is-generated-video');
+      contentHtml = window.VideoGeneration.card(msg.videoJob);
     } else if (msg.type === 'video_message' && window.ChatVideo) {
       bubble.classList.add('is-card-like', 'is-video-message');
       contentHtml = window.ChatVideo.renderCard(msg);

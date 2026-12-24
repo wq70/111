@@ -177,4 +177,10 @@ db.version(68).stores({
   imageReferences: '[chatId+role], chatId'
 });
 
+db.version(69).stores({
+  generatedVideoJobs: '&id, created, status',
+  generatedVideoFiles: '&id',
+  videoGenerationPresets: '&id'
+});
+
 window.db = db;

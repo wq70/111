@@ -544,6 +544,7 @@
 
 
 
+            if (newPost.type === 'ai_video' && !await window.VideoGeneration?.post(chat, msgData, newPost)) continue;
             if (msgData.postType === 'naiimag' && msgData.prompt) {
               try {
 

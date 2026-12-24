@@ -155,6 +155,8 @@
 
       if (targetPost.type === 'shuoshuo') {
         innerContentHtml = `<div class="post-content" style="margin-bottom: 10px;">${parseMarkdown(targetPost.content).replace(/\n/g, '<br>')}</div>`;
+      } else if (targetPost.type === 'ai_video' && window.VideoGeneration) {
+        innerContentHtml = (publicTextHtml || (targetPost.content ? '<div class="post-content">' + parseMarkdown(targetPost.content) + '</div>' : '')) + window.VideoGeneration.card(targetPost.videoJob);
       } else if (targetPost.type === 'image_post' && targetPost.imageUrl) {
 
         innerContentHtml = publicTextHtml ? `${publicTextHtml}<div style="margin-top:10px;"><img src="${targetPost.imageUrl}" class="chat-image"></div>` : `<img src="${targetPost.imageUrl}" class="chat-image">`;

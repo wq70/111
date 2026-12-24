@@ -108,6 +108,47 @@
             </div>
         </div>
 
+        <div class="settings-header" data-api-category="service">视频生成</div>
+        <div class="settings-section" id="vg-settings">
+            <div class="settings-item">
+                <label for="vg-enabled">启用 Veo 视频生成</label>
+                <label class="toggle-switch"><input type="checkbox" id="vg-enabled" aria-controls="vg-details"><span class="slider"></span></label>
+            </div>
+            <div class="vg-form" id="vg-details" hidden>
+                <small>开启并保存后，角色可以主动生成视频。服务商会收到画面描述和所选素材，可能按次或按秒收费。</small>
+                <label>视频生成地址<input id="vg-endpoint" type="url" placeholder="谷歌云留空，或粘贴中转站地址" autocomplete="off"></label>
+                <div id="vg-cloud">
+                    <label>谷歌云项目 ID（项目标识）<input id="vg-project" autocomplete="off"></label>
+                    <label>地区<input id="vg-region" value="us-central1" autocomplete="off"></label>
+                    <small>须开通谷歌云计费和 Veo 权限。请在谷歌云控制台的 Cloud Shell 命令窗口运行 <code>gcloud auth print-access-token</code>，将结果填入下方。令牌只在当前网页有效，过期后请更新。不要粘贴账号密码或私钥。</small>
+                </div>
+                <label for="vg-model">模型（可搜索或手动填写）</label>
+                <div class="vg-row"><input id="vg-model" list="vg-models" placeholder="填写服务商提供的模型名"><button type="button" id="vg-list">拉取模型</button></div>
+                <datalist id="vg-models"></datalist>
+                <label><span id="vg-key-label">临时访问令牌</span><input type="password" id="vg-key" autocomplete="new-password"></label>
+                <details>
+                    <summary>高级连接设置</summary>
+                    <label>连接方式<select id="vg-format">
+                        <option value="auto">自动识别</option><option value="cloud">谷歌云官方 Veo</option>
+                        <option value="native">Gemini 原生兼容</option><option value="videos">OpenAI 视频兼容</option>
+                        <option value="chat">OpenAI 聊天兼容</option><option value="unified">通用视频接口</option>
+                    </select></label>
+                    <div id="vg-advanced">
+                        <label>地址填写方式<select id="vg-address"><option value="auto">自动补全常见路径</option><option value="full">按完整生成地址提交</option></select></label>
+                        <label>视频兼容接口的提交方式<select id="vg-encoding"><option value="form">表单（图片作为文件）</option><option value="json">JSON（图片作为编码文本）</option></select></label>
+                        <label>模型列表地址（可选）<input id="vg-model-url" type="url" placeholder="同一网站的完整地址"></label>
+                        <small>仅填基础地址时按 OpenAI 视频格式处理。站点需允许网页直接访问，特殊接口请手动选择连接方式。</small>
+                    </div>
+                </details>
+                <div class="vg-actions">
+                    <button type="button" id="vg-save" class="vg-primary">保存连接</button>
+                    <button type="button" id="vg-params">生成参数</button>
+                    <button type="button" id="vg-test">测试生成</button>
+                </div>
+            </div>
+            <div class="vg-form vg-foot"><button type="button" id="vg-album">视频相册</button><small role="status" id="vg-notice"></small></div>
+        </div>
+
         <!-- 云服务与存储 -->
         <!-- 云服务与存储 (灰条下沉版) -->
         <div class="settings-header" data-api-category="service">云服务与存储</div>

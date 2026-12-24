@@ -2483,6 +2483,11 @@ window.initEventBindingsA = async function(state, db) {
         window.NovelAIConnection.resolve(nextApiConfig.novelaiSettings);
         if (!nextApiConfig.novelaiModel.trim()) throw new Error('请选择或填写NovelAI生图模型。');
       }
+      const video = window.VideoGenerationUI?.pendingConfig();
+      if (video) {
+        saveStage = '视频生成设置';
+        nextApiConfig.videoGeneration = window.VideoGeneration.storedConfig(video);
+      }
       // 保存备份间隔
       nextApiConfig.githubBackupInterval = backupInterval;
       // 保存开关状态到 localStorage
@@ -2497,6 +2502,7 @@ window.initEventBindingsA = async function(state, db) {
         Object.assign(state.apiConfig, nextApiConfig);
       }
       apiConfigSaved = true;
+      if (video) window.VideoGeneration.useSaved(video)?.catch(() => {});
       flushLegacySettings();
 
       saveStage = '后台与全局设置';
