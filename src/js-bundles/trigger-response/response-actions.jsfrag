@@ -214,6 +214,7 @@
 
               const commenterName = msgData.name;
               const createCommentObject = (text, meaning = null, replyTo = null) => ({
+                rrOrigin: 'ai',
                 ...window.CharacterIdentity.commentFields(msgData),
                 commenterName,
                 text: processMentions(text, chat),
@@ -271,6 +272,7 @@
             const originalPost = await db.qzonePosts.get(parseInt(msgData.postId));
             if (originalPost) {
               const newPost = {
+                rrOrigin: 'ai',
                 type: 'repost',
                 timestamp: Date.now(),
                 authorId: msgData.actorId,

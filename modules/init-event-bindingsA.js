@@ -1830,6 +1830,7 @@ window.initEventBindingsA = async function(state, db) {
 
 
     document.getElementById('send-btn').addEventListener('click', () => {
+      if (window.PhoneWorks?.blocked(state.activeChatId)) return;
       playSilentAudio();
       let content = chatInput.value.trim();
       if (!content || !state.activeChatId) return;

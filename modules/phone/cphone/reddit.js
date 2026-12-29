@@ -24,6 +24,8 @@
     const isFromChat = document.getElementById('chat-interface-screen').classList.contains('active');
     const titleEl = document.getElementById('char-article-title');
     const contentEl = document.getElementById('char-article-content');
+    // 外部帖子与模拟文章共用详情页，切换后移除上一篇的操作。
+    if (contentEl.nextElementSibling?.classList.contains('rr-item-control')) contentEl.nextElementSibling.remove();
     const backBtn = document.querySelector('#char-browser-article-screen .back-btn');
     let headerActions = document.querySelector('#char-browser-article-screen .header .header-actions');
     if (!headerActions) {
@@ -123,7 +125,14 @@
         const oldestPostId = window.redditPostCache.keys().next().value;
         window.redditPostCache.delete(oldestPostId);
       }
-      item.addEventListener('click', () => { openRedditDetail(post); });
+      const chat = state.chats[activeCharacterId];
+      // 直接搜索与推荐均来自外网。只处理本地已有且明确标注来源的记录。
+      if (chat?.simulatedRedditFeed === posts && (child.rrOrigin === 'ai' || child.rrOrigin === 'user')) {
+        charRuleField(item.querySelector('.reddit-title'), chat, 'reddit', child, 'title', () => renderRedditList(posts), post.title);
+      }
+      item.addEventListener('click', event => {
+        if (!event.target.closest('summary, a, button')) openRedditDetail(post);
+      });
       const fwdBtn = item.querySelector('.reddit-forward-btn');
       fwdBtn.addEventListener('click', (e) => { e.stopPropagation(); forwardRedditPost(post.id); });
       listEl.appendChild(item);
@@ -262,7 +271,8 @@ ${recentHistoryWithUser}
       const uniquePosts = []; const seenIds = new Set();
       for (let i = aggregatedPosts.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [aggregatedPosts[i], aggregatedPosts[j]] = [aggregatedPosts[j], aggregatedPosts[i]]; }
       aggregatedPosts.forEach(item => { const post = item.data; if (!seenIds.has(post.id)) { seenIds.add(post.id); uniquePosts.push(item); } });
-      const finalFeed = uniquePosts.slice(0, 30);
+      // AI 只提供查询词，正文和评论都来自真实论坛。
+      const finalFeed = uniquePosts.slice(0, 30).map(post => ({ ...post, rrOrigin: 'external' }));
       chat.simulatedRedditFeed = finalFeed;
       await db.chats.put(chat);
       renderRedditList(finalFeed);

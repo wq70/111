@@ -8,11 +8,12 @@ function renderVectorMemoryView() {
   }
 
   window.vectorMemoryManager.renderMemoryUI(chat, container);
+  window.MemoryRevisionUI.attachList(chat, 'vector', container);
   bindVectorMemoryEvents(chat, container);
 }
 
 function bindVectorMemoryEvents(chat, container) {
-  const mutationSelectors = '#vm-add-fragment-btn, #vm-add-core-btn, #vm-import-btn, #vm-batch-delete-btn, #vm-batch-shift-time-btn, #vm-batch-undo-time-btn, .vm-edit-core-btn, .vm-delete-core-btn, .vm-pin-btn, .vm-edit-frag-btn, .vm-delete-frag-btn, .vm-category-btn, #vm-consolidate-btn, #vm-consolidate-undo';
+  const mutationSelectors = '.mr-redo, #vm-add-fragment-btn, #vm-add-core-btn, #vm-import-btn, #vm-batch-delete-btn, #vm-batch-shift-time-btn, #vm-batch-undo-time-btn, .vm-edit-core-btn, .vm-delete-core-btn, .vm-pin-btn, .vm-edit-frag-btn, .vm-delete-frag-btn, .vm-category-btn, #vm-consolidate-btn, #vm-consolidate-undo';
   if (container._vmMutationGuard) container.removeEventListener('click', container._vmMutationGuard, true);
   container._vmMutationGuard = event => {
     if (window.vectorMemoryManager._extractionLocks.get(chat) && event.target.closest(mutationSelectors)) {
@@ -163,13 +164,7 @@ function bindVectorMemoryEvents(chat, container) {
   if (batchDeleteBtn) {
     batchDeleteBtn.addEventListener('click', async () => {
       if (vmSelectedItems.length === 0) { showToast('请先选择条目', 'info'); return; }
-      const confirmed = await showCustomConfirm('确认批量删除', `确定要删除选中的 ${vmSelectedItems.length} 条记忆吗？此操作不可撤销。`, { confirmButtonClass: 'btn-danger', confirmText: '确认删除' });
-      if (confirmed) {
-        window.vectorMemoryManager.batchDelete(chat, vmSelectedItems);
-        await db.chats.put(chat);
-        renderVectorMemoryView();
-        showToast(`已删除 ${vmSelectedItems.length} 条记忆`, 'success');
-      }
+      await window.MemoryRevisionUI.remove(chat, 'vector', vmSelectedItems);
     });
   }
 
@@ -380,12 +375,7 @@ function bindVectorMemoryEvents(chat, container) {
   });
   container.querySelectorAll('.vm-delete-core-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
-      const confirmed = await showCustomConfirm('确认删除', '确定要删除这条核心记忆吗？');
-      if (confirmed) {
-        window.vectorMemoryManager.deleteCoreMemory(chat, btn.dataset.id);
-        await db.chats.put(chat);
-        renderVectorMemoryView();
-      }
+      await window.MemoryRevisionUI.remove(chat, 'vector', [{ id: btn.dataset.id }]);
     });
   });
 
@@ -442,12 +432,7 @@ function bindVectorMemoryEvents(chat, container) {
   }));
   container.querySelectorAll('.vm-delete-frag-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
-      const confirmed = await showCustomConfirm('确认删除', '确定要删除这条记忆片段吗？');
-      if (confirmed) {
-        window.vectorMemoryManager.deleteFragment(chat, btn.dataset.id);
-        await db.chats.put(chat);
-        renderVectorMemoryView();
-      }
+      await window.MemoryRevisionUI.remove(chat, 'vector', [{ id: btn.dataset.id }]);
     });
   });
 }

@@ -30,13 +30,14 @@ test('浏览器：USER、CHAR 和合照只向所选生图服务发送对应的�
     };
     const requests = [];
     const photos = new Map();
+    let referenceReads = 0;
     const chat = {id: 'chat', settings: {}, history: []};
     const other = {id: 'other', settings: {}, history: []};
     const state = {activeChatId: 'chat', chats: {chat, other}};
     let storedHistory;
     const db = {
       imageReferences: {
-        get: async key => photos.get(key.join(':')),
+        get: async key => { referenceReads++; return photos.get(key.join(':')); },
         put: async row => photos.set(row.chatId + ':' + row.role, row),
         delete: async key => photos.delete(key.join(':'))
       },
@@ -76,6 +77,7 @@ test('浏览器：USER、CHAR 和合照只向所选生图服务发送对应的�
     localStorage.setItem('novelai-api-key', 'mock-nai');
     localStorage.setItem('google-imagen-api-key', 'mock-google');
     localStorage.setItem('openai-image-api-key', 'mock-gpt');
+    localStorage.setItem('openai-image-settings', JSON.stringify({endpoint: 'https://api.openai.com/v1/images/edits'}));
     ${['novelai-connection', 'generation-providers', 'character-references', 'gallery-shell']
       .map(file => read(`modules/media/image/${file}.js`)).join('\n')}
 
@@ -137,32 +139,85 @@ test('浏览器：USER、CHAR 和合照只向所选生图服务发送对应的�
       );
       check(requests.length === 5, '不兼容的请求到达了服务商');
 
+      for (const [suffix, base, query] of [
+        ['', '/v1', ''], ['/v1/', '/v1', ''], ['/v1/images/edits', '/v1', ''],
+        ['/v1/images/generations/', '/v1', ''], ['/relay/v1/images/edits/?route=a#test', '/relay/v1', '?route=a'],
+        ['/relay?route=b', '/relay/v1', '?route=b']
+      ]) {
+        const endpoint = 'https://api.openai.com' + suffix;
+        const prefix = 'https://api.openai.com' + base + '/images/';
+        check(getOpenAIImageGenerationsUrl(endpoint) === prefix + 'generations' + query, '普通生图地址错误 ' + suffix);
+        check(getOpenAIImageEditsUrl(endpoint) === prefix + 'edits' + query, '锁脸地址错误 ' + suffix);
+      }
+      check(getOpenAIImageGenerationsUrl('/relay/v1') === location.origin + '/relay/v1/images/generations',
+        '普通生图不再支持本站的相对地址');
+      let relativeRejected = false;
+      try { getOpenAIImageEditsUrl('/relay/v1'); } catch { relativeRejected = true; }
+      check(relativeRejected, '锁脸不应向未指定站点的相对地址发送参考图');
+      const beforeText = referenceReads;
+      check(!api.assistantPhotoPrompt(chat) && !api.assistantPhotoPrompt(chat, {background: true}).includes('photo_subject'),
+        '未开启生图时仍要求标注人物');
+      check(api.assistantPhotoPrompt(chat, {background: true}).includes('ai_image'), '后台不能发文字图了');
+      for (const provider of ['ai_image', 'openaiimag', 'googleimag', 'naiimag']) {
+        check(api.chatPhotoProvider(provider, chat) === 'ai_image', '关闭生图后仍调用 ' + provider);
+        for (const mode of ['user', 'char', 'both']) {
+          check(!await api.generateAssistantPhoto(chat, mode, provider, '文字图'), '文字图触发了锁脸或失败提醒');
+        }
+      }
+      check(referenceReads === beforeText && requests.length === 5, '文字图读取或发送了参考图');
       localStorage.setItem('openai-image-enabled', 'true');
       check(api.chatPhotoProvider() === 'openaiimag', '后台未沿用单聊生图服务');
+      for (const background of [false, true]) {
+        check(api.assistantPhotoPrompt(chat, {background}).includes('"photo_subject":"both"'), '未告知角色可标注合照');
+      }
       for (const role of ['char', 'user']) {
         const result = await api.generateAssistantPhoto(chat, role, api.chatPhotoProvider(), '单人照片');
         check(result.image?.imageReference.mode === role, '自动生图未保存人物');
         check(requests.at(-1).options.body.getAll('image[]').map(file => file.name).join() === role + '.jpg',
           '角色自动发图使用了错误的参考图');
       }
+      const together = await api.generateAssistantPhoto(chat, 'both', api.chatPhotoProvider(), '合照');
+      const pair = requests.at(-1);
+      check(together.image?.imageReference.mode === 'both' && pair.url === 'https://api.openai.com/v1/images/edits' &&
+        pair.options.body.getAll('image[]').map(file => file.name).join() === 'user.jpg,char.jpg', '聊天合照没有带上两张参考图');
+      localStorage.setItem('google-imagen-enabled', 'true');
+      const googlePair = await api.generateAssistantPhoto(chat, 'both', api.chatPhotoProvider(), '合照');
+      check(googlePair.image?.imageReference.mode === 'both' &&
+        JSON.parse(requests.at(-1).options.body).contents[0].parts.filter(part => part.inlineData).length === 2,
+        '谷歌聊天合照没传两张参考图');
+      localStorage.removeItem('google-imagen-enabled');
       const beforeFallback = requests.length;
       check(!await api.generateAssistantPhoto({...chat, isGroup: true}, 'user', 'openaiimag', '群聊'),
         '群聊发出了单聊参考图');
-      check(!await api.generateAssistantPhoto(chat, 'both', 'openaiimag', '合照'),
-        '自动发合照使用了参考图');
-      const unsupported = await api.generateAssistantPhoto(chat, 'user', 'ai_image', '不支持');
+      check(!await api.generateAssistantPhoto({...chat, isOnlineFriend: true}, 'both', 'openaiimag', '好友合照'),
+        '真人好友聊天使用了参考图');
+      check(!await api.generateAssistantPhoto(chat, 'other', 'openaiimag', '其他人'), '其他人触发了锁脸');
+      localStorage.setItem('novelai-enabled', 'true');
+      const unsupported = await api.generateAssistantPhoto(chat, 'both', api.chatPhotoProvider(), '不支持');
+      localStorage.removeItem('novelai-enabled');
       check(unsupported.failure.reason === 'unsupported', '未区分服务不支持');
+      const charRow = photos.get('chat:char');
+      photos.delete('chat:char');
+      const missingChar = await api.generateAssistantPhoto(chat, 'both', 'openaiimag', '缺少角色');
+      check(missingChar.failure.missingRole === 'char', '合照未检查第二张图');
       photos.delete('chat:user');
+      const missingBoth = await api.generateAssistantPhoto(chat, 'both', 'openaiimag', '两张都缺');
+      check(missingBoth.failure.missingRole === 'both', '合照没识别出两张都缺');
+      photos.set('chat:char', charRow);
       const missing = await api.generateAssistantPhoto(chat, 'user', 'openaiimag', '未上传');
       check(missing.failure.reason === 'missing', '未区分缺少参考图');
       check(requests.length === beforeFallback, '回退前向错误的服务发送了参考图');
+      photos.set('chat:user', {image: user});
       const successfulFetch = window.fetch;
       window.fetch = async () => new Response('失败', {status: 503});
-      const failed = await api.generateAssistantPhoto(chat, 'char', 'openaiimag', '生图服务请求失败');
+      const failed = await api.generateAssistantPhoto(chat, 'both', 'openaiimag', '生图服务请求失败');
       window.fetch = successfulFetch;
       check(failed.failure.reason === 'failed', '未区分生成失败');
+      await generateOpenAIImageFromPrompt('回退为普通生图');
+      check(requests.at(-1).url === 'https://api.openai.com/v1/images/generations' &&
+        typeof requests.at(-1).options.body === 'string', '普通生图重复拼接了地址或发送了参考图');
 
-      for (const {failure} of [missing, unsupported, failed]) {
+      for (const {failure} of [missing, missingChar, missingBoth, unsupported, failed]) {
         chat.history.push({role: 'assistant', timestamp: chat.history.at(-1).timestamp + 1, imageReferenceFailure: failure});
       }
       storedHistory = structuredClone(chat.history);
@@ -174,8 +229,14 @@ test('浏览器：USER、CHAR 和合照只向所选生图服务发送对应的�
       api.showAssistantPhotoNotice(chat.id);
       check(!notice.open, '在聊天列表弹出了提示');
       get('chat-interface-screen').classList.add('active');
+      localStorage.setItem('openai-image-enabled', 'false');
+      api.showAssistantPhotoNotice(chat.id);
+      check(!notice.open, '关闭生图后重新进入聊天仍弹出锁脸提示');
+      localStorage.setItem('openai-image-enabled', 'true');
       api.showAssistantPhotoNotice(chat.id);
       const reasons = get('assistant-photo-notice-reasons').textContent;
+      check(reasons.includes('你和角色的合照：还没上传角色的参考图') && reasons.includes('还没上传你和角色的参考图'),
+        '没说清合照缺了谁的图');
       check(notice.open && reasons.includes('还没上传你的参考图') && reasons.includes('不支持锁脸') &&
         reasons.includes('未能生成可用的锁脸图片'), '未在当前聊天显示三个具体原因');
       notice.querySelector('button').click();

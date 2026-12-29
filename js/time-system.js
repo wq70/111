@@ -5,22 +5,9 @@
   // 获取元素
   const timePerceptionToggle = document.getElementById('time-perception-toggle');
   const timeZoneGroup = document.getElementById('time-zone-group');
-  const customTimeToggle = document.getElementById('custom-time-toggle');
-  const customTimeSettingsGroup = document.getElementById('custom-time-settings-group');
-  
-  const customYearInput = document.getElementById('custom-year-input');
-  const customMonthInput = document.getElementById('custom-month-input');
-  const customDayInput = document.getElementById('custom-day-input');
-  const customHourInput = document.getElementById('custom-hour-input');
-  const customMinuteInput = document.getElementById('custom-minute-input');
-  const customTimePreview = document.getElementById('custom-time-preview');
-  const customTimePauseBtn = document.getElementById('custom-time-pause-btn');
-  const customTimePauseStatus = document.getElementById('custom-time-pause-status');
-
   const TIME_AWARENESS_DEFAULT_KEY = 'ephone-time-awareness-global-default';
   const CUSTOM_TIME_PAUSED_KEY = 'custom-time-paused';
   const CUSTOM_TIME_PAUSED_AT_KEY = 'custom-time-paused-at';
-  const CUSTOM_TIME_PAUSED_VALUE_KEY = 'custom-time-paused-value';
   const CUSTOM_TIME_PAUSE_HISTORY_KEY = 'custom-time-pause-history';
 
   const PRESET_SUMMARIES = {
@@ -286,13 +273,10 @@
     }
   }
 
-  function savePauseHistory(history) {
-    localStorage.setItem(CUSTOM_TIME_PAUSE_HISTORY_KEY, JSON.stringify(history.slice(-100)));
-  }
-
   function getPausedDurationBetween(start, end, chat) {
     if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return 0;
     const ownClock = window.MemoryWorldTime?.config(chat);
+    if (ownClock?.clockMode === 'real') return 0;
     const independent = chat && ownClock?.clockMode === 'independent';
     const history = independent ? [...(ownClock.clock?.pauseHistory || [])] : loadPauseHistory();
     if (independent ? ownClock.clock?.paused : isCustomTimePaused()) {
@@ -306,96 +290,11 @@
     }, 0);
   }
 
-  // 从localStorage加载设置
   function loadSettings() {
-    const timePerceptionEnabled = localStorage.getItem('time-perception-enabled') === 'true';
-    const customTimeEnabled = localStorage.getItem('custom-time-enabled') === 'true';
-    
-    timePerceptionToggle.checked = timePerceptionEnabled;
-    customTimeToggle.checked = customTimeEnabled;
-    
-    // 显示/隐藏相应的设置面板
-    if (timePerceptionEnabled) {
-      timeZoneGroup.style.display = 'block';
-    }
-    if (customTimeEnabled) {
-      customTimeSettingsGroup.style.display = 'block';
-    }
-    
-    // 加载自定义时间值
-    customYearInput.value = localStorage.getItem('custom-time-year') || '';
-    customMonthInput.value = localStorage.getItem('custom-time-month') || '';
-    customDayInput.value = localStorage.getItem('custom-time-day') || '';
-    customHourInput.value = localStorage.getItem('custom-time-hour') || '';
-    customMinuteInput.value = localStorage.getItem('custom-time-minute') || '';
-    const rateInput = document.getElementById('custom-time-rate');
-    if (rateInput) rateInput.value = localStorage.getItem('custom-time-rate') ?? '1';
-    
-    updatePreview();
+    const enabled = localStorage.getItem('time-perception-enabled') === 'true';
+    timePerceptionToggle.checked = enabled;
+    if (enabled) timeZoneGroup.style.display = 'block';
   }
-
-  // 更新时间预览（显示流逝后的实时时间）
-  let previewTimer = null;
-  function updatePreview() {
-    updateRoleTimePreview(true);
-    const customTimeEnabled = localStorage.getItem('custom-time-enabled') === 'true';
-    if (customTimeEnabled) {
-      const d = calcElapsedCustomTime();
-      if (d) {
-        const y = d.getFullYear();
-        const mo = String(d.getMonth() + 1).padStart(2, '0');
-        const da = String(d.getDate()).padStart(2, '0');
-        const h = String(d.getHours()).padStart(2, '0');
-        const mi = String(d.getMinutes()).padStart(2, '0');
-        customTimePreview.textContent = `${y}年${mo}月${da}日 ${h}:${mi}`;
-        // 每分钟刷新一次预览；暂停时无需刷新。
-        if (!previewTimer && !isCustomTimePaused()) {
-          previewTimer = setInterval(updatePreview, 60000);
-        }
-        updatePauseUi();
-        return;
-      }
-    }
-    // 未启用或数据不完整
-    const year = customYearInput.value;
-    const month = customMonthInput.value;
-    const day = customDayInput.value;
-    const hour = customHourInput.value;
-    const minute = customMinuteInput.value;
-    if (year && month && day && hour !== '' && minute !== '') {
-      customTimePreview.textContent = `${year}年${String(month).padStart(2, '0')}月${String(day).padStart(2, '0')}日 ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
-    } else {
-      customTimePreview.textContent = '未设置';
-    }
-    if (previewTimer) {
-      clearInterval(previewTimer);
-      previewTimer = null;
-    }
-    updatePauseUi();
-  }
-
-  // 保存自定义时间设置（同时记录设定时的真实时间戳，用于时间流逝计算）
-  function saveCustomTimeSettings() {
-    if (window.StoryTimeDialog?.active) return;
-    window.MemoryWorldTime?.flush();
-    localStorage.removeItem('custom-time-base-value');
-    localStorage.setItem('custom-time-year', customYearInput.value);
-    localStorage.setItem('custom-time-month', customMonthInput.value);
-    localStorage.setItem('custom-time-day', customDayInput.value);
-    localStorage.setItem('custom-time-hour', customHourInput.value);
-    localStorage.setItem('custom-time-minute', customMinuteInput.value);
-    // 记录设定这个时间时的真实时间戳，后续用 elapsed = Date.now() - anchor 来计算流逝
-    localStorage.setItem('custom-time-anchor', String(Date.now()));
-    if (isCustomTimePaused()) {
-      const pausedValue = new Date(
-        parseInt(customYearInput.value), parseInt(customMonthInput.value) - 1, parseInt(customDayInput.value),
-        parseInt(customHourInput.value), parseInt(customMinuteInput.value)
-      ).getTime();
-      if (Number.isFinite(pausedValue)) localStorage.setItem(CUSTOM_TIME_PAUSED_VALUE_KEY, String(pausedValue));
-    }
-    updatePreview();
-  }
-
   // 时间感知开关事件
   timePerceptionToggle.addEventListener('change', function() {
     const isEnabled = this.checked;
@@ -410,177 +309,18 @@
     }
   });
 
-  // 自定义时间开关事件
-  customTimeToggle.addEventListener('change', function() {
-    if (window.StoryTimeDialog?.active) return window.StoryTimeDialog.toggle(this.checked);
-    window.MemoryWorldTime?.flush();
-    const isEnabled = this.checked;
-    localStorage.setItem('custom-time-enabled', isEnabled);
-    
-    if (isEnabled) {
-      // 显示自定义时间设置
-      customTimeSettingsGroup.style.display = 'block';
-      
-      // 如果没有设置值，使用当前时间作为默认值
-      if (!customYearInput.value) {
-        const now = new Date();
-        customYearInput.value = now.getFullYear();
-        customMonthInput.value = now.getMonth() + 1;
-        customDayInput.value = now.getDate();
-        customHourInput.value = now.getHours();
-        customMinuteInput.value = now.getMinutes();
-        saveCustomTimeSettings();
-      }
-      updatePreview();
-    } else {
-      if (isCustomTimePaused()) resumeCustomTime();
-      customTimeSettingsGroup.style.display = 'none';
-      // 关闭时清理预览定时器
-      if (previewTimer) {
-        clearInterval(previewTimer);
-        previewTimer = null;
-      }
-      updatePauseUi();
-    }
-  });
-
-  // 监听自定义时间输入变化
-  [customYearInput, customMonthInput, customDayInput, customHourInput, customMinuteInput].forEach(input => {
-    input.addEventListener('input', saveCustomTimeSettings);
-    input.addEventListener('change', saveCustomTimeSettings);
-  });
-
-  // 根据用户设定的基准时间 + 真实流逝时间，计算当前自定义时间
-  function calcElapsedCustomTime() {
-    const year = localStorage.getItem('custom-time-year');
-    const month = localStorage.getItem('custom-time-month');
-    const day = localStorage.getItem('custom-time-day');
-    const hour = localStorage.getItem('custom-time-hour');
-    const minute = localStorage.getItem('custom-time-minute');
-    const anchor = localStorage.getItem('custom-time-anchor');
-
-    if (isCustomTimePaused()) {
-      const pausedValue = parseInt(localStorage.getItem(CUSTOM_TIME_PAUSED_VALUE_KEY), 10);
-      if (Number.isFinite(pausedValue)) return new Date(pausedValue);
-    }
-
-    if (year && month && day && hour !== null && minute !== null && anchor) {
-      const storedBase = localStorage.getItem('custom-time-base-value');
-      const baseTime = storedBase !== null && Number.isFinite(Number(storedBase)) ? Number(storedBase) : new Date(
-        parseInt(year), parseInt(month) - 1, parseInt(day),
-        parseInt(hour), parseInt(minute)
-      ).getTime();
-      const storedRate = Number(localStorage.getItem('custom-time-rate') ?? 1);
-      const rate = Number.isFinite(storedRate) && storedRate >= 0 ? storedRate : 1;
-      const elapsed = (Date.now() - parseInt(anchor)) * rate;
-      return new Date(baseTime + elapsed);
-    }
-    return null;
-  }
-
-  function updatePauseUi() {
-    if (!customTimePauseBtn || !customTimePauseStatus) return;
-    const enabled = localStorage.getItem('custom-time-enabled') === 'true';
-    const paused = isCustomTimePaused();
-    customTimePauseBtn.disabled = !enabled;
-    customTimePauseBtn.textContent = paused ? '继续世界时间' : '暂停世界时间';
-    customTimePauseStatus.textContent = !enabled ? '请先开启自定义时间' : (paused ? '已暂停' : '运行中');
-  }
-
-  function pauseCustomTime() {
-    if (localStorage.getItem('custom-time-enabled') !== 'true' || isCustomTimePaused()) return;
-    window.MemoryWorldTime?.flush();
-    const current = calcElapsedCustomTime();
-    if (!current) return;
-    const now = Date.now();
-    localStorage.setItem(CUSTOM_TIME_PAUSED_KEY, 'true');
-    localStorage.setItem(CUSTOM_TIME_PAUSED_AT_KEY, String(now));
-    localStorage.setItem(CUSTOM_TIME_PAUSED_VALUE_KEY, String(current.getTime()));
-    if (previewTimer) {
-      clearInterval(previewTimer);
-      previewTimer = null;
-    }
-    updatePreview();
-  }
-
-  function resumeCustomTime() {
-    if (!isCustomTimePaused()) return;
-    window.MemoryWorldTime?.flush();
-    const now = Date.now();
-    const pausedAt = parseInt(localStorage.getItem(CUSTOM_TIME_PAUSED_AT_KEY), 10);
-    const pausedValue = parseInt(localStorage.getItem(CUSTOM_TIME_PAUSED_VALUE_KEY), 10);
-    if (Number.isFinite(pausedAt)) {
-      const history = loadPauseHistory();
-      history.push({ start: pausedAt, end: now });
-      savePauseHistory(history);
-    }
-    if (Number.isFinite(pausedValue)) {
-      const d = new Date(pausedValue);
-      customYearInput.value = d.getFullYear();
-      customMonthInput.value = d.getMonth() + 1;
-      customDayInput.value = d.getDate();
-      customHourInput.value = d.getHours();
-      customMinuteInput.value = d.getMinutes();
-      localStorage.setItem('custom-time-year', String(d.getFullYear()));
-      localStorage.setItem('custom-time-month', String(d.getMonth() + 1));
-      localStorage.setItem('custom-time-day', String(d.getDate()));
-      localStorage.setItem('custom-time-hour', String(d.getHours()));
-      localStorage.setItem('custom-time-minute', String(d.getMinutes()));
-      localStorage.setItem('custom-time-anchor', String(now));
-      if (localStorage.getItem('custom-time-base-value') !== null) localStorage.setItem('custom-time-base-value', String(pausedValue));
-    }
-    localStorage.setItem(CUSTOM_TIME_PAUSED_KEY, 'false');
-    localStorage.removeItem(CUSTOM_TIME_PAUSED_AT_KEY);
-    localStorage.removeItem(CUSTOM_TIME_PAUSED_VALUE_KEY);
-    updatePreview();
-  }
-
-  customTimePauseBtn?.addEventListener('click', () => {
-    if (window.StoryTimeDialog?.active) return window.StoryTimeDialog.save('pause');
-    if (isCustomTimePaused()) resumeCustomTime();
-    else pauseCustomTime();
-  });
-
-  // 获取当前时间（考虑自定义时间 + 自动流逝）
+  // The clock editor and message timestamps use the same clock, including during a pause.
   window.getCustomTime = function(chat) {
-    if (chat && window.MemoryWorldTime && window.MemoryWorldTime.config(chat).clockMode !== 'global') return window.MemoryWorldTime.customTime(chat);
-    const customTimeEnabled = localStorage.getItem('custom-time-enabled') === 'true';
-    
-    if (customTimeEnabled) {
-      const d = calcElapsedCustomTime();
-      if (d) {
-        const y = d.getFullYear();
-        const mo = d.getMonth() + 1;
-        const da = d.getDate();
-        const h = d.getHours();
-        const mi = d.getMinutes();
-        return {
-          enabled: true,
-          year: y,
-          month: mo,
-          day: da,
-          hour: h,
-          minute: mi,
-          date: d,
-          formatted: `${y}年${String(mo).padStart(2, '0')}月${String(da).padStart(2, '0')}日 ${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`
-        };
-      }
-    }
-    
-    // 返回当前实际时间
-    const now = new Date();
-    return {
-      enabled: false,
-      year: now.getFullYear(),
-      month: now.getMonth() + 1,
-      day: now.getDate(),
-      hour: now.getHours(),
-      minute: now.getMinutes(),
-      date: now,
-      formatted: `${now.getFullYear()}年${String(now.getMonth() + 1).padStart(2, '0')}月${String(now.getDate()).padStart(2, '0')}日 ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
-    };
+    const engine = window.MemoryWorldTime;
+    if (engine && chat && engine.config(chat).clockMode !== 'global') return engine.customTime(chat);
+    const clock = engine?.globalClock();
+    const date = new Date(clock?.time ?? Date.now());
+    const year = date.getFullYear(), month = date.getMonth() + 1, day = date.getDate();
+    const hour = date.getHours(), minute = date.getMinutes();
+    const pad = n => String(n).padStart(2, '0');
+    return { enabled: !!clock?.enabled, year, month, day, hour, minute, date,
+      formatted: `${year}年${pad(month)}月${pad(day)}日 ${pad(hour)}:${pad(minute)}` };
   };
-
   function formatGapDuration(milliseconds, style) {
     const totalMinutes = Math.max(0, Math.floor(milliseconds / 60000));
     const hours = Math.floor(totalMinutes / 60);
@@ -1052,17 +792,14 @@
     },
     setClockRate(rate) {
       if (!Number.isFinite(rate) || rate < 0) throw new Error('倍率必须大于或等于 0');
-      window.MemoryWorldTime?.flush();
-      const current = calcElapsedCustomTime();
-      if (current) {
-        customYearInput.value = current.getFullYear(); customMonthInput.value = current.getMonth() + 1;
-        customDayInput.value = current.getDate(); customHourInput.value = current.getHours(); customMinuteInput.value = current.getMinutes();
-        saveCustomTimeSettings();
-        localStorage.setItem('custom-time-base-value', String(current.getTime()));
-        localStorage.setItem('custom-time-anchor', String(Date.now()));
+      const engine = window.MemoryWorldTime;
+      if (!engine.globalClock().enabled) {
+        localStorage.setItem('custom-time-rate', String(rate));
+        return;
       }
-      localStorage.setItem('custom-time-rate', String(rate));
-      updatePreview();
+      engine.flush();
+      engine.saveGlobalClock({rate, paused:engine.globalClock().paused});
+      window.MemoryWorldTimeUI?.refreshAll();
     },
     getPausedDurationBetween,
     isBackgroundPaused(chat) {
@@ -1074,16 +811,5 @@
   // 页面加载时初始化
   loadSettings();
   bindTimeAwarenessUi();
-  document.getElementById('custom-time-rate-apply')?.addEventListener('click', () => {
-    if (window.StoryTimeDialog?.active) return window.StoryTimeDialog.save('rate');
-    try {
-      const input = document.getElementById('custom-time-rate');
-      if (!input.value.trim()) throw new Error('请填写流逝倍率');
-      window.TimeAwareness.setClockRate(Number(input.value));
-      window.MemoryWorldTimeUI?.refreshAll();
-      if (typeof window.showToast === 'function') window.showToast('世界时间倍率已应用', 'success');
-    } catch (error) { if (typeof window.showToast === 'function') window.showToast(error.message, 'error'); }
-  });
-
   console.log('时间感知与自定义时间系统已初始化');
 })();

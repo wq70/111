@@ -6,7 +6,7 @@
     googleimag: 'google-imagen-enabled',
     openaiimag: 'openai-image-enabled'
   };
-  const photoSubjects = {user: '你的照片', char: '角色自己的照片'};
+  const photoSubjects = {user: '你的照片', char: '角色自己的照片', both: '你和角色的合照'};
   const geminiModel = 'gemini-3.1-flash-image';
   const googleOrigin = 'https://generativelanguage.googleapis.com';
   const byId = id => document.getElementById(id);
@@ -20,13 +20,19 @@
       localStorage.getItem(chatPhotoProviders[provider]) === 'true';
   }
 
-  function chatPhotoProvider() {
+  function chatPhotoProvider(requested = 'ai_image', chat) {
+    // 角色可能沿用旧消息里的服务名。单聊不能调用已经关闭的生图服务。
+    if (requested !== 'ai_image') {
+      return isPrivateCharacterChat(chat) && !isProviderEnabled(requested) ? 'ai_image' : requested;
+    }
     return Object.keys(chatPhotoProviders).find(isProviderEnabled) || 'ai_image';
   }
 
-  function assistantPhotoPrompt(chat) {
+  function assistantPhotoPrompt(chat, {background = false} = {}) {
     if (!isPrivateCharacterChat(chat)) return '';
-    return '\n\n【照片里的人】当你决定在这个单聊发图时，如果画面只有你自己，在该图片对象里加 "photo_subject":"char"；如果画面只有正在和你聊天的用户，加 "photo_subject":"user"。其他画面省略 photo_subject。根据照片里的实际人物填写，并保留原有的画面描述。';
+    const action = background ? '-   **发照片**: `{"type":"ai_image","description":"画面描述"}`' : '';
+    if (chatPhotoProvider() === 'ai_image') return action;
+    return action + '\n\n【照片里的人】当你决定在这个单聊发图时，如果画面只有你自己，在该图片对象里加 "photo_subject":"char"；如果画面只有正在和你聊天的用户，加 "photo_subject":"user"；如果画面只有你和正在和你聊天的用户两个人，加 "photo_subject":"both"。其他画面省略 photo_subject。根据照片里的实际人物填写，并保留原有的画面描述。';
   }
 
   function providerInfo(provider, mode) {
@@ -201,12 +207,16 @@
 
   async function generateAssistantPhoto(chat, mode, provider, prompt, apiTrace) {
     if (!isPrivateCharacterChat(chat) || typeof mode !== 'string' || !Object.hasOwn(photoSubjects, mode)) return;
+    if (!isProviderEnabled(provider)) return;
     try {
       const references = await readReferences(chat.id, mode);
-      if (!(references[0].image instanceof Blob)) return {failure: {mode, reason: 'missing'}};
+      if (!isProviderEnabled(provider)) return;
+      const missing = references.filter(({image}) => !(image instanceof Blob));
+      if (missing.length) {
+        return {failure: {mode, reason: 'missing', missingRole: missing.length === 1 ? missing[0].role : 'both'}};
+      }
       let recipient;
       try {
-        if (!isProviderEnabled(provider)) return {failure: {mode, reason: 'unsupported'}};
         ({recipient} = providerInfo(provider, mode));
       } catch {
         return {failure: {mode, reason: 'unsupported'}};
@@ -220,7 +230,8 @@
 
   const noticeDialog = byId('assistant-photo-notice');
   const failureDescriptions = {
-    missing: mode => `还没上传${mode === 'char' ? '角色的参考图' : '你的参考图'}`,
+    missing: role => role === 'both' ? '还没上传你和角色的参考图' :
+      (role === 'char' ? '还没上传角色的参考图' : '还没上传你的参考图'),
     unsupported: () => '当前生图服务或配置不支持锁脸',
     failed: () => '生图服务未能生成可用的锁脸图片'
   };
@@ -230,7 +241,7 @@
     if (!noticeDialog || displayedNotice || document.hidden || state.activeChatId !== chatId ||
         !byId('chat-interface-screen')?.classList.contains('active')) return;
     const chat = state.chats[chatId];
-    if (!isPrivateCharacterChat(chat)) return;
+    if (!isPrivateCharacterChat(chat) || chatPhotoProvider() === 'ai_image') return;
     const messages = chat.history.filter(message => {
       const failure = message.imageReferenceFailure;
       return message.role === 'assistant' && failure && typeof failure.mode === 'string' &&
@@ -238,8 +249,8 @@
         Object.hasOwn(failureDescriptions, failure.reason);
     });
     if (!messages.length) return;
-    const reasons = messages.map(({imageReferenceFailure: {mode, reason}}) =>
-      `${photoSubjects[mode]}：${failureDescriptions[reason](mode)}。`);
+    const reasons = messages.map(({imageReferenceFailure: {mode, reason, missingRole}}) =>
+      `${photoSubjects[mode]}：${failureDescriptions[reason](missingRole || mode)}。`);
     byId('assistant-photo-notice-reasons').textContent = [...new Set(reasons)].join('\n');
     noticeDialog.showModal();
     displayedNotice = {chatId, messages};

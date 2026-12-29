@@ -1,5 +1,33 @@
   // ========== 从 script.js 迁移的 MyPhone 渲染和保存函数 ==========
 
+  // 列表、详情和弹窗共用同一原始条目。设置只跟随原记录保存，不保存处理后的文字。
+  function attachMyPhoneFields(root, config, fields) {
+    if (!window.RuleViews) return;
+    for (const [selector, field, text, settings = false] of fields) {
+      const element = root.querySelector(selector);
+      if (element) window.RuleViews.attach(element, { ...config, field, text: String(text ?? ''), settings });
+    }
+  }
+
+  function showMyPhoneTextDetail(title, config, text, fallback) {
+    showCustomAlert(title, '');
+    const body = window._modalBody;
+    const content = document.createElement('div');
+    content.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;text-align:left';
+    body.replaceChildren(content);
+    const render = () => {
+      content.textContent = text || fallback;
+      window.RuleViews?.attach(content, { ...config, text: text || '' });
+    };
+    render();
+    window.RuleViews?.button(body, {
+      ...config, refresh() {
+        if (content.parentNode === body) render();
+        return config.refresh();
+      }
+    });
+  }
+
   async function renderMyPhoneAlbum() {
     const gridEl = document.getElementById('myphone-album-grid');
     gridEl.innerHTML = '';
@@ -21,6 +49,7 @@
       item.dataset.description = photo.description;
       item.style.position = 'relative';
       gridEl.appendChild(item);
+      const config = myPhoneRuleConfig(char, 'album', photo, renderMyPhoneAlbum);
 
       if (isDeleteMode) {
         const checkbox = document.createElement('input');
@@ -50,6 +79,7 @@
         descriptionEl.className = 'char-photo-description';
         descriptionEl.textContent = photo.description || '(这张照片没有描述)';
         item.appendChild(descriptionEl);
+        window.RuleViews?.attach(descriptionEl, { ...config, text: photo.description || '' });
       }
 
       if (isDeleteMode) {
@@ -60,7 +90,7 @@
           if (checkbox) checkbox.checked = myPhoneDeleteMode.selectedIndices.has(idx);
         });
       } else {
-        item.addEventListener('click', () => { showCustomAlert('照片描述', photo.description || '无描述'); });
+        bindMyPhoneRuleRow(item, () => showMyPhoneTextDetail('照片描述', config, photo.description, '无描述'));
       }
     });
   }
@@ -104,9 +134,12 @@
         <div class="char-browser-icon-box">${globeIcon}</div>
         <div class="char-browser-content"><div class="char-browser-title">${item.title}</div><div class="char-browser-url">${cleanUrl}</div></div>
         <div class="char-browser-arrow">${arrowIcon}</div>`;
-        entryEl.addEventListener('click', () => openMyPhoneArticle(index));
+        bindMyPhoneRuleRow(entryEl, () => openMyPhoneArticle(index));
       }
       listEl.appendChild(entryEl);
+      attachMyPhoneFields(entryEl, myPhoneRuleConfig(char, 'browser', item, renderMyPhoneBrowserHistory), [
+        ['.char-browser-title', 'title', item.title]
+      ]);
     });
     document.getElementById('back-to-myphone-browser-list-btn').onclick = () => switchToMyPhoneScreen('myphone-browser-screen');
   }
@@ -124,6 +157,15 @@
     document.getElementById('myphone-article-title').textContent = articleData.title;
     document.getElementById('myphone-article-meta').textContent = articleData.url;
     document.getElementById('myphone-article-content').textContent = articleData.content || '内容加载中...';
+    const config = myPhoneRuleConfig(state.chats[activeMyPhoneCharacterId], 'browser', articleData, () => {
+      renderMyPhoneBrowserHistory();
+      renderMyPhoneArticle(articleData);
+    });
+    attachMyPhoneFields(document, config, [
+      ['#myphone-article-title-header', 'title', articleData.title],
+      ['#myphone-article-title', 'title', articleData.title],
+      ['#myphone-article-content', 'content', articleData.content, true]
+    ]);
   }
 
   function renderMyPhoneTaobao() {
@@ -145,6 +187,7 @@
       itemEl.className = 'char-product-item';
       itemEl.dataset.reason = item.reason || item.thought;
       itemEl.style.position = 'relative';
+      const config = myPhoneRuleConfig(char, 'shopping', item, renderMyPhoneTaobao);
 
       let imageOrTextHtml;
       if (item.image_prompt && !item.useDefaultImage && state.globalSettings.enableAiDrawing) {
@@ -176,9 +219,14 @@
           if (checkbox) checkbox.checked = myPhoneDeleteMode.selectedIndices.has(idx);
         });
       } else {
-        itemEl.addEventListener('click', () => { showCustomAlert('购买想法', item.thought || item.reason || '无想法记录'); });
+        bindMyPhoneRuleRow(itemEl, () => showMyPhoneTextDetail('购买想法', config, item.thought || item.reason, '无想法记录'));
       }
       gridEl.appendChild(itemEl);
+      attachMyPhoneFields(itemEl, config, [
+        ['.char-photo-description', 'content', item.thought || item.reason],
+        ['.product-name', 'title', item.name],
+        ['.char-product-status', 'status', item.status]
+      ]);
     });
   }
 
@@ -220,9 +268,13 @@
         <div class="cphone-item-icon-box memo-icon-style">${memoIconSVG}</div>
         <div class="cphone-item-info"><div class="cphone-item-title">${memo.title}</div><div class="cphone-item-preview">${previewText}</div></div>
         <div class="cphone-item-arrow">${arrowIcon}</div>`;
-        item.addEventListener('click', () => openMyPhoneMemo(actualIndex));
+        bindMyPhoneRuleRow(item, () => openMyPhoneMemo(actualIndex));
       }
       listEl.appendChild(item);
+      attachMyPhoneFields(item, myPhoneRuleConfig(char, 'memo', memo, renderMyPhoneMemoList), [
+        ['.cphone-item-title', 'title', memo.title],
+        ['.cphone-item-preview', 'content', memo.content]
+      ]);
     });
     document.getElementById('back-to-myphone-memo-list-btn').onclick = () => switchToMyPhoneScreen('myphone-memo-screen');
   }
@@ -235,6 +287,15 @@
     document.getElementById('myphone-memo-detail-title').textContent = memo.title;
     document.getElementById('myphone-memo-detail-date').textContent = memo.date;
     document.getElementById('myphone-memo-detail-content').textContent = memo.content;
+    const config = myPhoneRuleConfig(char, 'memo', memo, () => {
+      renderMyPhoneMemoList();
+      openMyPhoneMemo(char.myPhoneMemos.indexOf(memo));
+    });
+    attachMyPhoneFields(document, config, [
+      ['#myphone-memo-title-header', 'title', memo.title],
+      ['#myphone-memo-detail-title', 'title', memo.title],
+      ['#myphone-memo-detail-content', 'content', memo.content, true]
+    ]);
     switchToMyPhoneScreen('myphone-memo-detail-screen');
   }
 
@@ -276,9 +337,12 @@
         <div class="cphone-item-icon-box diary-icon-style">${diaryIconSVG}</div>
         <div class="cphone-item-info"><div class="cphone-item-title">${diary.title}</div><div class="cphone-item-preview">${dateStr}</div></div>
         <div class="cphone-item-arrow">${arrowIcon}</div>`;
-        item.addEventListener('click', () => openMyPhoneDiary(actualIndex));
+        bindMyPhoneRuleRow(item, () => openMyPhoneDiary(actualIndex));
       }
       listEl.appendChild(item);
+      attachMyPhoneFields(item, myPhoneRuleConfig(char, 'diary', diary, renderMyPhoneDiaryList), [
+        ['.cphone-item-title', 'title', diary.title]
+      ]);
     });
     document.getElementById('back-to-myphone-diary-list-btn').onclick = () => switchToMyPhoneScreen('myphone-diary-screen');
   }
@@ -295,6 +359,17 @@
     const prefaceEl = document.getElementById('myphone-diary-detail-preface');
     if (prefaceEl) { prefaceEl.textContent = diary.preface || ''; prefaceEl.style.display = diary.preface ? 'block' : 'none'; }
     document.getElementById('myphone-diary-detail-content').textContent = diary.content;
+    const config = myPhoneRuleConfig(char, 'diary', diary, () => {
+      renderMyPhoneDiaryList();
+      openMyPhoneDiary(char.myPhoneDiaries.indexOf(diary));
+    });
+    attachMyPhoneFields(document, config, [
+      ['#myphone-diary-title-header', 'title', diary.title],
+      ['#myphone-diary-detail-title', 'title', diary.title],
+      ['#myphone-diary-detail-weather', 'weather', weatherEl?.textContent],
+      ['#myphone-diary-detail-preface', 'preface', diary.preface],
+      ['#myphone-diary-detail-content', 'content', diary.content, true]
+    ]);
     switchToMyPhoneScreen('myphone-diary-detail-screen');
   }
 
@@ -345,6 +420,11 @@
         });
       }
       listEl.appendChild(itemEl);
+      attachMyPhoneFields(itemEl, myPhoneRuleConfig(char, 'map', item, renderMyPhoneAmap), [
+        ['.amap-item-title', 'title', locationName],
+        ['.amap-item-address', 'address', address],
+        ['.amap-item-comment', 'content', comment, !isDeleteMode]
+      ]);
     });
   }
 
@@ -368,12 +448,14 @@
     } else {
       const merged = new Map();
       originalUsage.forEach(item => {
-        const key = `${item.appName}\t${item.category || ''}`;
+        // 来源或单独设置不同的记录不能混在一行处理。
+        const key = JSON.stringify([item.appName, item.category || '', item.rrOrigin, item.rrMode, !!item.rrEdited]);
         const existing = merged.get(key);
         if (!existing) {
-          merged.set(key, { appName: item.appName, category: item.category || '其他', usageTimeMinutes: item.usageTimeMinutes || 0, iconUrl: item.iconUrl || '' });
+          merged.set(key, { ...item, category: item.category || '其他', usageTimeMinutes: item.usageTimeMinutes || 0, records: [item] });
         } else {
           existing.usageTimeMinutes += item.usageTimeMinutes || 0;
+          existing.records.push(item);
         }
       });
       listToRender = Array.from(merged.values()).sort((a, b) => b.usageTimeMinutes - a.usageTimeMinutes);
@@ -409,6 +491,27 @@
         itemEl.innerHTML = `${iconHtml}<div class="usage-item-info"><div class="usage-item-name">${item.appName}</div><div class="usage-item-category">${item.category}</div></div><div class="usage-item-time">${timeString}</div>`;
       }
       listEl.appendChild(itemEl);
+      const config = myPhoneRuleConfig(char, 'usage', isDeleteMode ? originalUsage[item._originalIndex] : item, renderMyPhoneAppUsage);
+      if (!isDeleteMode) {
+        config.save = async () => {
+          const records = new Set(item.records);
+          const updated = char.myPhoneAppUsage.map(record => {
+            if (!records.has(record)) return record;
+            const copy = { ...record };
+            for (const key of ['rrOrigin', 'rrMode']) {
+              if (item[key]) copy[key] = item[key];
+              else delete copy[key];
+            }
+            return copy;
+          });
+          await db.chats.put({ ...char, myPhoneAppUsage: updated });
+          char.myPhoneAppUsage = updated;
+        };
+      }
+      attachMyPhoneFields(itemEl, config, [
+        ['.usage-item-name', 'content', item.appName],
+        ['.usage-item-category', 'category', item.category, !isDeleteMode]
+      ]);
     });
   }
 
@@ -445,9 +548,13 @@
         itemEl.innerHTML = `
         <img src="${coverUrl}" class="music-item-cover">
         <div class="music-item-info"><div class="music-item-name">${track.name || track.title || '未知歌曲'}</div><div class="music-item-artist">${track.artist || '未知歌手'}</div></div>`;
-        itemEl.addEventListener('click', () => playMyPhoneSong(index, playlist));
+        bindMyPhoneRuleRow(itemEl, () => playMyPhoneSong(index, playlist));
       }
       listEl.appendChild(itemEl);
+      attachMyPhoneFields(itemEl, myPhoneRuleConfig(char, 'music', track, renderMyPhoneMusicScreen), [
+        ['.music-item-name', 'title', track.name || track.title],
+        ['.music-item-artist', 'artist', track.artist, !isDeleteMode]
+      ]);
     });
   }
 
@@ -470,12 +577,9 @@
     const songObject = playlist[songIndex];
     if (!songObject) { console.error("playMyPhoneSong: 歌曲索引无效或歌单为空。"); return; }
 
-    const songName = songObject.name || songObject.title || '未知歌曲';
-    const songArtist = songObject.artist || '未知歌手';
     const songCover = songObject.cover || 'https://via.placeholder.com/300x300/cccccc/666666?text=Music';
 
-    document.getElementById('char-music-player-title').textContent = songName;
-    document.getElementById('char-music-artist').textContent = songArtist;
+    renderPhoneTrackLabels(playlist, songObject);
     document.getElementById('char-music-cover').src = songCover;
 
     charPlayerState.parsedLyrics = parseLRC(songObject.lrcContent || "");
@@ -580,6 +684,7 @@
         const originalSong = musicState.playlist[index];
         if (originalSong) {
           char.myPhoneMusicPlaylist.unshift({
+            rrOrigin: 'external',
             name: originalSong.name, artist: originalSong.artist, src: originalSong.src,
             fileType: originalSong.fileType, isLocal: originalSong.isLocal,
             lrcContent: originalSong.lrcContent || "",
@@ -610,7 +715,7 @@
         await showCustomAlert("上传失败", `上传到 Catbox 失败: ${uploadError.message}\n\n将改为本地保存。`);
         songSrc = await file.arrayBuffer(); isLocal = true;
       }
-      char.myPhoneMusicPlaylist.unshift({ name: title, artist: artist || '未知歌手', src: songSrc, fileType: file.type, isLocal: isLocal, lrcContent: "", cover: 'https://via.placeholder.com/300x300/cccccc/666666?text=Music' });
+      char.myPhoneMusicPlaylist.unshift({ rrOrigin: 'user', name: title, artist: artist || '未知歌手', src: songSrc, fileType: file.type, isLocal: isLocal, lrcContent: "", cover: 'https://via.placeholder.com/300x300/cccccc/666666?text=Music' });
       await db.chats.put(char); renderMyPhoneMusicScreen();
       document.getElementById('myphone-add-music-modal')?.classList.remove('visible');
       document.getElementById('myphone-music-title-input').value = ''; document.getElementById('myphone-music-artist-input').value = ''; document.getElementById('myphone-music-file-input').value = '';
@@ -620,7 +725,7 @@
       const title = document.getElementById('myphone-music-title-input')?.value?.trim();
       const artist = document.getElementById('myphone-music-artist-input')?.value?.trim();
       if (!title || !url) { showCustomAlert('错误', '请填写歌曲标题和链接'); return; }
-      char.myPhoneMusicPlaylist.unshift({ name: title, artist: artist || '未知歌手', src: url, isLocal: false, lrcContent: "", cover: 'https://via.placeholder.com/300x300/cccccc/666666?text=Music' });
+      char.myPhoneMusicPlaylist.unshift({ rrOrigin: 'user', name: title, artist: artist || '未知歌手', src: url, isLocal: false, lrcContent: "", cover: 'https://via.placeholder.com/300x300/cccccc/666666?text=Music' });
       await db.chats.put(char); renderMyPhoneMusicScreen();
       document.getElementById('myphone-add-music-modal')?.classList.remove('visible');
       document.getElementById('myphone-music-title-input').value = ''; document.getElementById('myphone-music-artist-input').value = ''; document.getElementById('myphone-music-url-input').value = '';
@@ -634,7 +739,7 @@
     if (!activeMyPhoneCharacterId) { showCustomAlert('错误', '未选择角色'); return; }
     const char = state.chats[activeMyPhoneCharacterId];
     if (!char.myPhoneAlbum) char.myPhoneAlbum = [];
-    char.myPhoneAlbum.unshift({ description: description, image_prompt: description, date: new Date().toLocaleDateString('zh-CN') });
+    char.myPhoneAlbum.unshift({ rrOrigin: 'user', description: description, image_prompt: description, date: new Date().toLocaleDateString('zh-CN') });
     await db.chats.put(char); renderMyPhoneAlbum();
     document.getElementById('myphone-add-album-modal')?.classList.remove('visible');
     document.getElementById('myphone-album-description-input').value = '';
@@ -648,7 +753,7 @@
     if (!activeMyPhoneCharacterId) { showCustomAlert('错误', '未选择角色'); return; }
     const char = state.chats[activeMyPhoneCharacterId];
     if (!char.myPhoneBrowserHistory) char.myPhoneBrowserHistory = [];
-    char.myPhoneBrowserHistory.unshift({ title: title, url: 'www.example.com', content: content, date: new Date().toLocaleDateString('zh-CN') });
+    char.myPhoneBrowserHistory.unshift({ rrOrigin: 'user', title: title, url: 'www.example.com', content: content, date: new Date().toLocaleDateString('zh-CN') });
     await db.chats.put(char); renderMyPhoneBrowserHistory();
     document.getElementById('myphone-add-browser-modal')?.classList.remove('visible');
     document.getElementById('myphone-browser-title-input').value = ''; document.getElementById('myphone-browser-content-input').value = '';
@@ -666,7 +771,7 @@
     if (!activeMyPhoneCharacterId) { showCustomAlert('错误', '未选择角色'); return; }
     const char = state.chats[activeMyPhoneCharacterId];
     if (!char.myPhoneTaobaoHistory) char.myPhoneTaobaoHistory = [];
-    char.myPhoneTaobaoHistory.unshift({ name, price, status, date: new Date().toLocaleDateString('zh-CN'), reason: thought || description, thought: thought || '', image_prompt: useAI ? description : null, useDefaultImage: !useAI });
+    char.myPhoneTaobaoHistory.unshift({ rrOrigin: 'user', name, price, status, date: new Date().toLocaleDateString('zh-CN'), reason: thought || description, thought: thought || '', image_prompt: useAI ? description : null, useDefaultImage: !useAI });
     await db.chats.put(char); renderMyPhoneTaobao();
     document.getElementById('myphone-add-taobao-modal')?.classList.remove('visible');
     document.getElementById('myphone-taobao-name-input').value = ''; document.getElementById('myphone-taobao-description-input').value = '';
@@ -686,7 +791,7 @@
     const char = state.chats[activeMyPhoneCharacterId];
     if (!char.myPhoneDiaries) char.myPhoneDiaries = [];
     const formattedDate = new Date(date).toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' });
-    char.myPhoneDiaries.unshift({ date: formattedDate, weather: weather || '晴', title, preface: preface || '', content });
+    char.myPhoneDiaries.unshift({ rrOrigin: 'user', date: formattedDate, weather: weather || '晴', title, preface: preface || '', content });
     await db.chats.put(char); renderMyPhoneDiaryList();
     document.getElementById('myphone-add-diary-modal')?.classList.remove('visible');
     document.getElementById('myphone-diary-date-input').value = ''; document.getElementById('myphone-diary-weather-input').value = '';
@@ -702,7 +807,7 @@
     if (!activeMyPhoneCharacterId) { showCustomAlert('错误', '未选择角色'); return; }
     const char = state.chats[activeMyPhoneCharacterId];
     if (!char.myPhoneMemos) char.myPhoneMemos = [];
-    char.myPhoneMemos.unshift({ title, content, date: new Date().toLocaleDateString('zh-CN') });
+    char.myPhoneMemos.unshift({ rrOrigin: 'user', title, content, date: new Date().toLocaleDateString('zh-CN') });
     await db.chats.put(char); renderMyPhoneMemoList();
     document.getElementById('myphone-add-memo-modal')?.classList.remove('visible');
     document.getElementById('myphone-memo-title-input').value = ''; document.getElementById('myphone-memo-content-input').value = '';
@@ -718,7 +823,7 @@
     if (!activeMyPhoneCharacterId) { showCustomAlert('错误', '未选择角色'); return; }
     const char = state.chats[activeMyPhoneCharacterId];
     if (!char.myPhoneAmapHistory) char.myPhoneAmapHistory = [];
-    char.myPhoneAmapHistory.unshift({ locationName: location, address: address || '', comment: thought || '', timeAgo: timeInput || '刚刚', timestamp: Date.now() });
+    char.myPhoneAmapHistory.unshift({ rrOrigin: 'user', locationName: location, address: address || '', comment: thought || '', timeAgo: timeInput || '刚刚', timestamp: Date.now() });
     await db.chats.put(char); renderMyPhoneAmap();
     document.getElementById('myphone-add-amap-modal')?.classList.remove('visible');
     document.getElementById('myphone-amap-location-input').value = ''; document.getElementById('myphone-amap-address-input').value = '';
@@ -735,7 +840,7 @@
     if (!activeMyPhoneCharacterId) { showCustomAlert('错误', '未选择角色'); return; }
     const char = state.chats[activeMyPhoneCharacterId];
     if (!char.myPhoneAppUsage) char.myPhoneAppUsage = [];
-    char.myPhoneAppUsage.unshift({ appName, category: category || '其他', usageTimeMinutes: parseInt(duration), iconUrl: iconUrl || '', timestamp: Date.now() });
+    char.myPhoneAppUsage.unshift({ rrOrigin: 'user', appName, category: category || '其他', usageTimeMinutes: parseInt(duration), iconUrl: iconUrl || '', timestamp: Date.now() });
     await db.chats.put(char); renderMyPhoneAppUsage();
     document.getElementById('myphone-add-usage-modal')?.classList.remove('visible');
     document.getElementById('myphone-usage-app-input').value = ''; document.getElementById('myphone-usage-category-input').value = '';

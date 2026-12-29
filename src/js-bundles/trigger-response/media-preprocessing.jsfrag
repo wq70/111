@@ -138,6 +138,7 @@
                   if (!contentString || !contentString.trim()) continue;
 
                   const privateMessage = {
+                    rrOrigin: 'ai',
                     role: 'assistant',
                     senderName: senderOriginalName,
                     senderId: msgData.actorId,
@@ -209,6 +210,7 @@
 
                 // 3. 创建一个标准群聊AI消息
                 const groupMessage = {
+                  rrOrigin: 'ai',
                   role: 'assistant',
                   senderName: senderOriginalName, // AI的本名
                   senderId: msgData.actorId,
@@ -250,6 +252,7 @@
             continue; // 继续处理下一条指令
           }
           case 'view_myphone':
+            if (!chat.isGroup && window.PhoneWorks && await PhoneWorks.onView(chat, msgData.apps)) continue;
             // 处理查看User手机的请求
             if (!chat.isGroup && msgData.apps) {
               const userChat = state.chats[chatId]; // 当前聊天就是User的角色
@@ -302,7 +305,7 @@
                     appData = userChat.myPhoneTaobaoHistory || [];
                     if (appData.length > 0) {
                       const taobaoSummary = appData.slice(0, 5).map(order =>
-                        `- ${order.productName}: ¥${order.price} (${order.status})`
+                        `- ${order.productName || order.name}: ¥${order.price} (${order.status})`
                       ).join('\n');
                       viewResults.push(`**淘宝订单** (共${appData.length}个订单):\n${taobaoSummary}`);
                     } else {
@@ -530,6 +533,7 @@
 
           case 'qzone_post':
             const newPost = {
+              rrOrigin: 'ai',
               type: msgData.postType || 'shuoshuo',
               content: msgData.content || '',
               publicText: msgData.publicText || '',

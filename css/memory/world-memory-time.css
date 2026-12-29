@@ -20,7 +20,43 @@
 .memory-time-header-spacer { width: 30px; flex-shrink: 0; }
 .memory-time-evidence { font-size: 12px; overflow-wrap: anywhere; }
 .memory-time-evidence p { white-space: pre-wrap; border-left: 2px solid var(--border-color, #ddd); padding-left: 8px; }
-#custom-time-rate { width: 60px; min-width: 0; max-width: 25%; font-size: 12px; }
+.story-clock {
+  font:inherit; font-size:14px; line-height:1.5; color:var(--text-primary,var(--text-color,#191919));
+  padding:14px 0 10px; border-bottom:1px solid var(--border-color,#e5e5ea);
+}
+.story-clock .story-clock-mode, .story-clock .story-clock-line {
+  display:flex; justify-content:space-between; align-items:center; gap:10px; min-width:0;
+}
+.story-clock .story-clock-mode { font-size:16px; font-weight:500; }
+.story-clock .story-clock-mode select {
+  width:auto; max-width:68%; min-width:0; padding:8px; font:inherit; font-size:14px;
+  color:var(--accent-color,#007aff); background:transparent; border:0;
+}
+.story-clock [data-clock-scope] { margin:4px 0 12px; color:var(--text-secondary,#636366); font-size:13px; }
+.story-clock .story-clock-date { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:10px; }
+.story-clock .story-clock-date label { grid-column:span 2; min-width:0; font-size:13px; }
+.story-clock .story-clock-date label:nth-child(-n+2) { grid-column:span 3; }
+.story-clock [data-clock-zone-row] { display:block; margin-bottom:10px; }
+.story-clock :is(.story-clock-date,[data-clock-zone-row]) input, .story-clock .story-clock-line input {
+  box-sizing:border-box; display:block; width:100%; min-width:0; max-width:100%; font:inherit;
+  font-size:15px; font-variant-numeric:tabular-nums; color:inherit; background:transparent;
+  border:1px solid var(--border-color,#d1d1d6); border-radius:9px; padding:8px; margin-top:4px;
+}
+.story-clock .story-clock-line { padding:6px 0; flex-wrap:wrap; }
+.story-clock .story-clock-line label { display:flex; align-items:center; gap:10px; }
+.story-clock .story-clock-line input { width:72px; margin:0; }
+.story-clock [data-clock-preview] { font-weight:500; font-variant-numeric:tabular-nums; }
+.story-clock button[data-clock-action] {
+  padding:8px 0; border:0; color:var(--accent-color,#007aff); background:transparent;
+  cursor:pointer; font:inherit; font-weight:500;
+}
+.story-clock button[data-clock-action="apply"] {
+  width:100%; border-bottom:1px solid var(--border-color,#e5e5ea); margin:4px 0 8px; padding:11px 0;
+}
+:is(html.ephone-night,#phone-screen.dark-mode) .story-clock { color:#f5f5f7; color-scheme:dark; }
+:is(html.ephone-night,#phone-screen.dark-mode) .story-clock [data-clock-scope] { color:#bcbcc2; }
+:is(html.ephone-night,#phone-screen.dark-mode) .story-clock :is(input,button) { border-color:#48484a; }
+:is(html.ephone-night,#phone-screen.dark-mode) :is(.story-clock,.story-time-dialog) option { color:#f5f5f7; background:#1c1c1e; }
 .vm-time-source-btn { border: 0; border-radius: 4px; padding: 2px 5px; background: var(--secondary-bg, #f0f0f0); color: var(--text-secondary, #888); font: inherit; font-size: 10px; max-width: 100%; cursor: pointer; }
 @media (max-width: 375px) {
   .memory-time-row { gap: 7px; }
@@ -42,7 +78,7 @@
 .story-time-dialog p, .story-time-dialog [data-role] { font-size:14px; overflow-wrap:anywhere; }
 .story-time-dialog footer, .story-all { display:flex; gap:8px; align-items:center; justify-content:space-between; }
 .story-time-dialog :is(button,input,select) { font:inherit; color:inherit; box-sizing:border-box; }
-.story-time-dialog button, .story-time-dialog summary, #custom-time-apply {
+.story-time-dialog button, .story-time-dialog summary {
   color:var(--accent-color,#007aff); border:0; background:transparent; cursor:pointer; padding:9px 4px; font-weight:500;
 }
 .story-time-dialog [data-save] { padding:10px 16px; background:var(--accent-color,#0878eb); color:white; border-radius:12px; }
@@ -52,3 +88,6 @@
   width:100%; max-width:100%; min-width:0; display:block; border-radius:10px; border:1px solid #8886; padding:9px; margin-top:6px; background:transparent;
 }
 .story-time-dialog option { background:var(--secondary-bg,#fff); }
+.story-time-dialog [data-save]:disabled { opacity:.5; cursor:default; }
+.story-time-dialog [data-selection]:empty { display:none; }
+.story-time-dialog [data-role] { max-height:3em; overflow:auto; }

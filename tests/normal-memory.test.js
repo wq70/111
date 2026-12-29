@@ -227,12 +227,19 @@ test('同时间戳记录获得不同编号，最后加载的编辑删除入口�
   const f = fixture({ memories: [{ content: 'A', timestamp: 10 }, { content: 'B', timestamp: 10 }] });
   const [a, b] = f.chat.longTermMemory;
   assert.notEqual(a.normalMemoryId, b.normalMemoryId);
+  f.context.structuredClone = structuredClone;
+  f.context.state.globalSettings = {};
+  vm.runInContext(read('modules/memory/revisions.js'), f.context);
+  f.context.window.MemoryRevisionUI = { remove: f.context.window.MemoryRevisions.remove };
   vm.runInContext(read('modules/memory/long-term-migration.js'), f.context);
   await f.context.handleEditMemory('a', 10, b.normalMemoryId);
   assert.equal(a.content, 'A'); assert.equal(b.content, '用户修改的记忆');
   await f.context.handleDeleteMemory('a', 10, b.normalMemoryId);
   assert.equal(f.chat.longTermMemory.length, 1);
   assert.equal(f.chat.longTermMemory[0].content, 'A');
+  assert.equal(f.chat.memoryBin[0].rows[0].data.normalMemoryId, b.normalMemoryId);
+  await f.context.window.MemoryRevisions.restore(f.chat, f.chat.memoryBin[0]);
+  assert.equal(f.chat.longTermMemory[1].content, '用户修改的记忆');
 });
 
 test('未选择的旧记忆不提交，自动关闭时也不额外请求', async () => {

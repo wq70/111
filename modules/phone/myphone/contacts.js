@@ -211,6 +211,9 @@
         if (msg.voiceUrl) convertedMsg.voiceUrl = msg.voiceUrl;
         if (msg.voiceText) convertedMsg.voiceText = msg.voiceText;
         if (msg.duration) convertedMsg.duration = msg.duration;
+        for (const key of ['rrOrigin', 'rrMode', 'rrEdited']) {
+          if (Object.hasOwn(msg, key)) convertedMsg[key] = msg[key];
+        }
 
         return convertedMsg;
       });
@@ -219,7 +222,7 @@
       let lastMessageText = '暂无消息';
       if (convertedMessages.length > 0) {
         const lastMsg = convertedMessages[convertedMessages.length - 1];
-        lastMessageText = lastMsg.content.substring(0, 30);
+        lastMessageText = typeof lastMsg.content === 'string' ? lastMsg.content.substring(0, 30) : '[图片]';
       }
 
       // 创建新联系人
@@ -341,9 +344,20 @@
           </div>
           <button onclick="deleteMyPhoneMessage(${idx})" style="padding: 4px 8px; background: #ff4444; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 12px;">删除</button>
         </div>
-        <div style="color: var(--text-color);">${contentDisplay}</div>
+        <div style="color: var(--text-color);"></div>
       `;
+      const content = msgEl.lastElementChild;
+      content.textContent = contentDisplay;
       listEl.appendChild(msgEl);
+      if (typeof contentDisplay === 'string' && !typeLabel) {
+        window.RuleViews?.attach(content, {
+          ...myPhoneRuleConfig(state.chats[activeMyPhoneCharacterId], 'chat', msg, () => {
+            renderMyPhoneContactMessages(contact);
+            renderMyPhoneSimulatedQQ();
+          }),
+          text: contentDisplay, role: msg.role, settings: true
+        });
+      }
     });
   }
 
@@ -357,9 +371,15 @@
     if (!contact) return;
 
     contact.messages.splice(msgIndex, 1);
+    if (msgIndex === contact.messages.length) {
+      // 预览和来源必须来自同一条消息。
+      const last = contact.messages.at(-1);
+      contact.lastMessage = last ? (typeof last.content === 'string' ? last.content.slice(0, 30) : '[图片]') : '暂无消息';
+    }
     await db.chats.put(char);
 
     renderMyPhoneContactMessages(contact);
+    renderMyPhoneSimulatedQQ();
   };
 
   // 保存联系人设置
@@ -464,6 +484,7 @@
     }
 
     let newMessage = {
+      rrOrigin: 'user',
       role: role,
       timestamp: new Date().toISOString()
     };
@@ -529,6 +550,7 @@
     await db.chats.put(char);
 
     renderMyPhoneContactMessages(contact);
+    renderMyPhoneSimulatedQQ();
   }
 
   // My Phone 转账操作相关函数
@@ -693,7 +715,8 @@
   }
 
   async function openMyPhoneApp(appName) {
-    if (!activeMyPhoneCharacterId) return;
+    if (PhoneWorks.hidden(appName)) return;
+    if (!activeMyPhoneCharacterId) return PhoneWorks.feed(appName);
     const char = state.chats[activeMyPhoneCharacterId];
 
     // 不再自动记录APP使用，改为只能手动添加或API生成

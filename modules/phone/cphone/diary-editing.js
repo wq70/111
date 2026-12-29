@@ -33,13 +33,12 @@
       if (!newTitle) { await showCustomAlert('提示', '标题不能为空。'); return; }
       const entryIndex = char.diary.findIndex(d => d.id === diary.id);
       if (entryIndex === -1) return;
+      if (diary.title !== newTitle || diary.content !== newContent) char.diary[entryIndex].rrEdited = true;
       char.diary[entryIndex].title = newTitle;
       char.diary[entryIndex].content = newContent;
       await db.chats.put(char);
       activeDiaryForViewing = char.diary[entryIndex];
-      document.getElementById('char-diary-detail-title').textContent = newTitle;
-      const formattedContent = parseMarkdown(newContent).split('\n').map(p => `<p>${p || '&nbsp;'}</p>`).join('');
-      document.getElementById('char-diary-detail-content').innerHTML = formattedContent;
+      renderCharDiaryDetail(char, activeDiaryForViewing);
       if (typeof renderCharDiaryList === 'function') renderCharDiaryList();
       hideCustomModal();
       await showCustomAlert('编辑成功', '日记已更新。');

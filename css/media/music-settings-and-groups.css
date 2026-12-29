@@ -442,6 +442,17 @@
                margin: 4px 0 12px 0;
            }
 
+           .waimai-greeting {
+               white-space: pre-wrap;
+               overflow-wrap: anywhere;
+           }
+
+           .waimai-main .waimai-greeting {
+               color: var(--text-primary);
+               font-size: 14px;
+               line-height: 1.5;
+           }
+
            .waimai-main .countdown-label {
                font-size: 13px;
                color: #8a8a8a;

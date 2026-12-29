@@ -8,8 +8,10 @@
 // ============================================================
 
   async function addUserChatText(chat, content, quote) {
-    const message = { role: 'user', content, timestamp: Date.now() };
+    if (window.PhoneWorks?.blocked(chat.id)) return;
+    const message = { role: 'user', content, timestamp: Date.now(), rrOrigin: 'user' };
     if (quote) message.quote = quote;
+    window.ReadingMemory?.tagMessage(chat, message);
     window.MemoryWorldTime?.capture(message, chat);
     chat.history.push(message);
     try {
@@ -21,11 +23,13 @@
       throw error;
     }
     if (state.activeChatId === chat.id) appendMessage(message, chat).catch(console.error);
+    window.PhoneWorks?.afterSend(chat);
     renderChatList().catch(console.error);
   }
   window.addUserChatText = addUserChatText;
 
   async function sendSticker(sticker) {
+    if (window.PhoneWorks?.blocked(state.activeChatId)) return;
     if (!state.activeChatId) return;
     const chat = state.chats[state.activeChatId];
     const msg = {
@@ -43,6 +47,7 @@
 
   // --- 修复版V2：转账 (修复ID解析bug，确保扣款和记账) ---
   async function sendUserTransfer() {
+    if (window.PhoneWorks?.blocked(state.activeChatId)) return;
     if (!state.activeChatId) return;
     const amountInput = document.getElementById('transfer-amount');
     const noteInput = document.getElementById('transfer-note');
@@ -169,6 +174,7 @@
 
 
   async function sendWaimaiOrderForAI() {
+    if (window.PhoneWorks?.blocked(state.activeChatId)) return;
     if (!state.activeChatId) return;
 
     const productInfoInput = document.getElementById('waimai-product-info');
@@ -233,6 +239,7 @@
   }
 
   async function sendLocationShare() {
+    if (window.PhoneWorks?.blocked(state.activeChatId)) return;
     if (!state.activeChatId) return;
 
 
@@ -385,12 +392,18 @@
     currentReplyContext = {
       timestamp: message.timestamp,
       senderName: senderDisplayName,
+      senderId: message.role === 'user' ? 'user' : message.senderId,
+      role: message.role, rrOrigin: message.rrOrigin, rrEdited: message.rrEdited, rrMode: message.rrMode,
       content: fullContent,
     };
 
     const previewBar = document.getElementById('reply-preview-bar');
     previewBar.querySelector('.sender').textContent = `回复 ${currentReplyContext.senderName}:`;
     previewBar.querySelector('.text').textContent = previewSnippet;
+    if (window.RuleViews && typeof message.content === 'string' && !STICKER_REGEX.test(message.content) &&
+        (!message.type || ['text', 'offline_text', 'quote_reply'].includes(message.type))) {
+      window.RuleViews.attach(previewBar.querySelector('.text'), chatMessageRuleConfig(chat, message, 'quote'));
+    }
     previewBar.style.display = 'block';
 
     hideMessageActions();

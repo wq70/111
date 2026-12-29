@@ -625,7 +625,7 @@ ${rules}
               const prefix = linkedChat.isGroup ? '[群聊]' : '[私聊]';
               const timeAgo = item.latestTimestamp > 0 ? ` (最后互动于 ${formatTimeAgo(item.latestTimestamp)})` : '';
               linkedMemoryContext += `\n## --- 来自${prefix}“${linkedChat.name}”的参考记忆${timeAgo} ---\n`;
-              const recentHistory = linkedChat.history.slice(-memoryCount);
+              const recentHistory = await window.QzoneNotices.forHistory(linkedChat, linkedChat.history.slice(-memoryCount), chat);
               const filteredHistory = recentHistory.filter(msg =>
                 !String(msg.content).includes('已被用户删除') &&
                 msg.type !== 'thought_chain_block' &&

@@ -251,7 +251,7 @@ async function triggerStructuredMemorySummary(chatId, forceUpdate = false) {
     // 解析并合并
     const entries = window.structuredMemoryManager.parseMemoryEntries(rawContent, chat);
     if (entries.length > 0) {
-      window.structuredMemoryManager.mergeEntries(chat, entries);
+      window.structuredMemoryManager.mergeEntries(chat, entries, messagesToSummarize);
       const newTimestamp = endMsg.timestamp;
       chat.lastStructuredMemoryTimestamp = newTimestamp;
       await db.chats.put(chat);

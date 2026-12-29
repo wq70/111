@@ -1,0 +1,181 @@
+.beauty-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 4px 0 10px;
+}
+#wallpaper-screen .beauty-actions { padding: 0 16px 12px; border-bottom: .5px solid var(--border-color); }
+.beauty-actions button, #beauty-manager button {
+  border: none;
+  background: transparent;
+  padding: 6px 0;
+  min-height: 40px;
+  color: var(--accent-color, #007aff);
+  font: inherit;
+  cursor: pointer;
+}
+.beauty-actions button { font-size: 14px; flex: 1; }
+.beauty-actions button + button { border-left: 1px solid var(--border-color); }
+#beauty-manager {
+  --bm-line: rgba(60,60,67,.17);
+  --bm-tint: rgba(118,118,128,.10);
+  --bm-muted: #66666d;
+  --bm-accent: var(--accent-color, #007aff);
+  --bm-danger: #c32629;
+  --bm-surface: #fff;
+  position: fixed;
+  margin: auto;
+  inset: 0;
+  width: min(440px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100vh - 44px);
+  max-height: calc(100dvh - 44px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  padding: 4px 18px 16px;
+  border-radius: 22px;
+  border: .5px solid var(--bm-line);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--text-primary, #1d1d1f);
+  background: var(--bm-surface);
+  box-shadow: 0 18px 64px rgba(0,0,0,.17);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#beauty-manager::backdrop { background: rgba(0,0,0,.34); }
+#beauty-manager[open], #beauty-manager section, #beauty-manager form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+#beauty-manager[open][data-page="list"] { height: min(610px, 84dvh); }
+#beauty-manager[open][data-page="preview"] { height: min(810px, 90dvh); width: min(520px, calc(100vw - 28px)); }
+#beauty-manager [hidden], #beauty-manager:not([open]) { display: none !important; }
+#beauty-manager, #beauty-manager * { box-sizing: border-box; }
+#beauty-manager section { flex: 1 1 auto; }
+#beauty-manager :is(button, input) { font: inherit; accent-color: var(--bm-accent); margin: 0; }
+#beauty-manager button { color: var(--bm-accent); flex-shrink: 0; }
+#beauty-manager button:disabled { opacity: .45; cursor: default; }
+#beauty-manager button:active, .beauty-actions button:active { opacity: .58; }
+#beauty-manager .bm-header, #beauty-manager .bm-toolbar, #beauty-manager .bm-setting,
+#beauty-manager .bm-row, #beauty-manager .bm-toolbar label {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+#beauty-manager .bm-header { min-height: 52px; margin-bottom: 4px; }
+#beauty-manager h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+#beauty-manager input:is([type=search],[type=text]) {
+  width: 100%;
+  min-height: 42px;
+  font-size: 16px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  padding: 8px 12px;
+  background: var(--bm-tint);
+  color: inherit;
+}
+#beauty-manager input[type=text] { margin: 8px 0 5px; }
+#beauty-manager input::placeholder { color: var(--bm-muted); }
+#beauty-manager .bm-setting { min-height: 49px; border-bottom: 1px solid var(--bm-line); }
+#beauty-manager input[role=switch] {
+  appearance: none;
+  width: 46px;
+  height: 28px;
+  background: #a5a5ac;
+  padding: 2px;
+  border: 0;
+  border-radius: 20px;
+  cursor: pointer;
+}
+#beauty-manager input[role=switch]::after {
+  content: "";
+  display: block;
+  width: 24px;
+  height: 24px;
+  background: white;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px #0003;
+}
+#beauty-manager input[role=switch]:checked { background: #30b859; }
+#beauty-manager input[role=switch]:checked::after { transform: translateX(18px); }
+#beauty-manager input[type=checkbox]:not([role]) { width: 19px; height: 19px; flex: none; }
+#beauty-manager .bm-toolbar { min-height: 46px; border-bottom: 1px solid var(--bm-line); font-size: 14px; }
+#beauty-manager .bm-list, #beauty-manager .bm-details {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+#beauty-manager .bm-details { white-space: pre-line; color: var(--bm-muted); font-size: 14px; max-height: 42dvh; }
+#beauty-manager .bm-row { min-height: 50px; cursor: pointer; }
+#beauty-manager .bm-row + .bm-row { border-top: .5px solid var(--bm-line); }
+#beauty-manager .bm-row > :is(span,[data-bm=pick]) {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  padding: 12px 0;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+#beauty-manager [data-bm=edit] { font-size: 14px; min-width: 42px; text-align: right; }
+#beauty-manager .bm-primary, #beauty-manager .bm-danger {
+  min-height: 44px;
+  margin-top: 12px;
+  border-radius: 12px;
+  font-weight: 600;
+}
+#beauty-manager .bm-primary { background: var(--bm-accent); color: white; }
+#beauty-manager .bm-danger { background: rgba(255,59,48,.09); color: var(--bm-danger); }
+#beauty-manager p { text-align: center; margin: 10px 0 18px; overflow-wrap: anywhere; }
+#beauty-manager .bm-status { margin: 8px 0 0; font-size: 14px; color: var(--bm-muted); }
+#beauty-manager .bm-tabs {
+  display: flex;
+  background: var(--bm-tint);
+  border-radius: 11px;
+  padding: 3px;
+  margin-bottom: 10px;
+}
+#beauty-manager .bm-tabs button { font-size: 14px; color: inherit; min-height: 33px; flex: 1; }
+#beauty-manager .bm-tabs [aria-pressed=true] {
+  background: var(--bm-surface);
+  box-shadow: 0 1px 4px #0002;
+  border-radius: 8px;
+  font-weight: 600;
+}
+#beauty-manager .bm-viewport { flex: 1; min-height: 120px; overflow: hidden; position: relative; }
+#beauty-manager .bm-viewport iframe {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  border: 1px solid var(--bm-line);
+  border-radius: 16px;
+  opacity: 0;
+  max-width: none;
+  max-height: none;
+}
+#beauty-manager .bm-viewport iframe.ready { opacity: 1; }
+.ephone-night #beauty-manager, #phone-screen.dark-mode #beauty-manager {
+  color-scheme: dark;
+  --bm-line: rgba(235,235,245,.18);
+  --bm-tint: rgba(135,135,145,.20);
+  --bm-muted: #b0b0b6;
+  --bm-danger: #ff7870;
+  --bm-surface: #1c1c1e;
+  color: #f5f5f7;
+}
+@media (max-width: 360px) {
+  #beauty-manager { padding-inline: 13px; }
+  #beauty-manager .bm-toolbar { font-size: 13px; gap: 6px; }
+}

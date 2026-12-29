@@ -3,15 +3,15 @@
   "channel": "111",
   "applicationId": "io.github.wq70.ephone",
   "apk": {
-    "file": "EPhone-111-1.0.6-r4.apk",
-    "versionCode": 7,
-    "versionName": "1.0.6",
-    "sha256": "56a45c889a5c2cc540eaa53c4fabc4ac6b8f9ca9e55198dbf00a158f67eefeeb"
+    "file": "EPhone-111-1.0.7-r4.apk",
+    "versionCode": 8,
+    "versionName": "1.0.7",
+    "sha256": "da364a1221a63f8bc6f3d30ee8b56eea726e7cb2786950b5e7afa41db6b971da"
   },
   "web": {
-    "file": "EPhone-web-7-4.zip",
+    "file": "EPhone-web-8-4.zip",
     "revision": 4,
-    "apkVersionCode": 7,
-    "sha256": "cb9dbdfae9275c74362286500bb2837a84835aee58b638f65d25faa426322b25"
+    "apkVersionCode": 8,
+    "sha256": "c1a16de0244e37a1bd4361bd367c9d05826b999b4529e6e9a07f0c34419e2e1a"
   }
 }

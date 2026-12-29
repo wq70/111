@@ -31,6 +31,7 @@
   <link rel="stylesheet" href="css/settings/ios-controls.css?v=0.0.36">
   <link rel="stylesheet" href="css/settings/model-search.css">
   <link rel="stylesheet" href="css/media/reading-and-home.css?v=0.0.36">
+  <link rel="stylesheet" href="css/memory/reading-memory.css">
   <link rel="stylesheet" href="css/finance/alipay.css?v=0.0.36">
   <link rel="stylesheet" href="css/finance/funds.css?v=0.0.36">
   <link rel="stylesheet" href="css/chat/message-actions.css?v=0.0.45-white-action-borders">
@@ -69,6 +70,13 @@
   <link rel="stylesheet" href="css/ui/profile-extras.css?v=0.0.36">
   <link rel="stylesheet" href="css/ui/free-home-layout.css?v=3">
   <link rel="stylesheet" href="css/ui/custom-widget-studio.css?v=2">
+  <link rel="stylesheet" href="css/ui/phone-works.css">
+  <link rel="preload" as="image" href="icons/receipts.svg">
+  <link rel="preload" as="image" href="icons/app-studio.svg">
+  <script src="modules/ui/phone-works.js" defer></script>
+  <script src="modules/phone/myphone/shared.js" defer></script>
+  <script src="modules/finance/receipts.js" defer></script>
+  <script src="modules/ui/app-studio.js" defer></script>
   <link rel="stylesheet" href="css/douban.css?v=0.0.36">
   <link rel="stylesheet" href="css/douban-menu.css?v=0.0.36">
   <link rel="stylesheet" href="css/douban-transfer.css?v=20261102">
@@ -79,6 +87,7 @@
   <link rel="stylesheet" href="css/memory/world-memory-time.css?v=20261001-world-time">
   <link rel="stylesheet" href="css/memory/normal-memory.css?v=20261001-normal-memory">
   <link rel="stylesheet" href="css/memory/group-memory.css">
+  <link rel="stylesheet" href="css/memory/revisions.css">
   <link rel="stylesheet" href="css/memory/memory-cards.css">
   <link rel="stylesheet" href="css/online/app.css?v=0.0.36">
   <link rel="stylesheet" href="css/mcp/app.css?v=0.0.37-ios-safe-area">
@@ -174,6 +183,9 @@
   <script src="modules/memory/variable-memory-summary.js?v=20261001-normal-memory" defer></script>
   <script src="modules/memory/normal-memory.js?v=20261001-normal-memory" defer></script>
   <script src="modules/memory/normal-memory-view.js?v=20261001-normal-memory" defer></script>
+  <script src="modules/memory/revisions.js" defer></script>
+  <script src="modules/memory/revision-preview.js" defer></script>
+  <script src="modules/memory/revision-ui.js" defer></script>
   <script src="modules/memory/group-memory.js" defer></script>
   <script src="modules/memory/group-memory-ui.js" defer></script>
   <script src="modules/memory/legacy-memory-conversion.js?v=20261001-memory" defer></script>
@@ -215,6 +227,11 @@
   <script src="modules/settings/font-presets.js?v=fonts-20261003-url-compat" defer></script>
   <script src="modules/settings/appearance-presets.js?v=0.0.36" defer></script>
   <script src="modules/settings/theme-presets.js?v=0.0.36" defer></script>
+  <link rel="stylesheet" href="css/settings/beauty-manager.css">
+  <script src="modules/vendor/libarchive-local.js" defer></script>
+  <script src="modules/settings/beauty-import.js" defer></script>
+  <script src="modules/settings/beauty-preview.js" defer></script>
+  <script src="modules/settings/beauty-manager.js" defer></script>
   <script src="modules/settings/preset-management.js?v=0.0.36" defer></script>
   <script src="modules/settings/preset-preview-and-exports.js?v=0.0.36" defer></script>
   <script src="modules/settings/secondary-api-presets.js?v=0.0.36" defer></script>
@@ -228,6 +245,8 @@
   <script src="modules/rendering-rule-engine.js?v=20260930-rules" defer></script>
   <script src="modules/rendering-rule-runtime.js?v=20260930-rules" defer></script>
   <script src="modules/rendering-rules.js?v=20260930-rules" defer></script>
+  <script src="modules/rendering-rule-views.js" defer></script>
+  <script src="modules/rendering-rule-preview.js" defer></script>
   <script src="modules/rendering-rule-workbench.js?v=20260930-rules" defer></script>
   <script src="modules/red-packet-poll.js?v=20261103-char-todos" defer></script>
   <script src="modules/persona-library.js?v=0.0.36" defer></script>
@@ -263,6 +282,11 @@
   <script src="modules/games/werewolf/voting-and-endgame.js?v=0.0.36" defer></script>
   <script src="modules/reading-page.js" defer></script>
   <script src="modules/reading-room.js?v=0.0.37-book-title" defer></script>
+  <script src="modules/memory/reading-memory-source.js" defer></script>
+  <script src="modules/memory/reading-memory-ai.js" defer></script>
+  <script src="modules/memory/reading-memory.js" defer></script>
+  <script src="modules/memory/reading-memory-recall.js" defer></script>
+  <script src="modules/memory/reading-memory-ui.js" defer></script>
   <script src="modules/social/douban/feed.js?v=0.0.36" defer></script>
   <script src="modules/social/douban/post-detail.js?v=0.0.36" defer></script>
   <script src="modules/social/douban/context-settings.js?v=0.0.36" defer></script>

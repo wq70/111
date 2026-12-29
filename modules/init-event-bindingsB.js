@@ -2040,6 +2040,7 @@ window.initEventBindingsB = function(state, db) {
 
       let newPost = {};
       const basePostData = {
+        rrOrigin: 'user',
         timestamp: Date.now(),
         authorId: 'user',
 
@@ -2119,14 +2120,9 @@ window.initEventBindingsB = function(state, db) {
 
         if (shouldNotify) {
 
-          const historyMessage = {
-            role: 'system',
-            content: `[系统提示：${window.RemarkNames.participantNames(chat).user}刚刚发布了一条动态(ID: ${newPostId})，内容摘要是：“${postSummary}”。请结合人设、世界观和最近聊天内容评论。]`,
-            timestamp: Date.now(),
-            isHidden: true
-          };
-
-          chat.history.push(historyMessage);
+          chat.history.push(window.QzoneNotices.noticeMessage(chat, {
+            kind: 'post', postId: newPostId, summary: postSummary
+          }));
           await db.chats.put(chat);
         }
       }
@@ -2192,43 +2188,7 @@ window.initEventBindingsB = function(state, db) {
 
 
           if (deletedComment && window.CharacterIdentity.isUserComment(deletedComment)) {
-            console.log("用户删除了自己的评论，开始清理AI记忆...");
-
-
-            const aiToNotifyIds = window.CharacterIdentity.notificationIds(post, deletedComment);
-
-
-            const postSummary = (post.publicText || post.content || '').substring(0, 30);
-            const userNickname = state.qzoneSettings.nickname;
-            let notificationText;
-            const stickerMatch = state.userStickers.find(s => s.url === deletedComment.text);
-
-            if (stickerMatch) {
-              notificationText = `用户'${userNickname}'刚刚在你的动态“${postSummary}”下，发送了一个表情评论，意思是：“${stickerMatch.name}”。`;
-            } else if (deletedComment.replyTo) {
-              const repliedToDisplayName = getDisplayNameByOriginalName(deletedComment.replyTo);
-              notificationText = `用户'${userNickname}'刚刚在你的动态“${postSummary}”下，回复了'${repliedToDisplayName}'的评论，内容是：“${deletedComment.text}”。`;
-            } else {
-              notificationText = `用户'${userNickname}'刚刚评论了你的动态“${postSummary}”，内容是：“${deletedComment.text}”。`;
-            }
-            const fullSystemContent = `[系统提示：${notificationText}请你对此作出回应。]`;
-
-
-            for (const aiId of aiToNotifyIds) {
-              const chat = state.chats[aiId];
-              if (chat) {
-                const originalLength = chat.history.length;
-
-                chat.history = chat.history.filter(msg =>
-                  !(msg.isHidden && msg.role === 'system' && msg.content === fullSystemContent)
-                );
-
-                if (chat.history.length < originalLength) {
-                  console.log(`在角色 "${chat.name}" 的记忆中清除了1条关于已删除评论的通知。`);
-                  await db.chats.put(chat);
-                }
-              }
-            }
+            await window.QzoneNotices.removeCommentNotice(post, deletedComment);
           }
 
 
@@ -2305,11 +2265,10 @@ window.initEventBindingsB = function(state, db) {
           postContainer.style.opacity = '0';
           setTimeout(async () => {
             await db.qzonePosts.delete(postId);
-            const notificationIdentifier = `(ID: ${postId})`;
             for (const chatId in state.chats) {
               const chat = state.chats[chatId];
               const originalHistoryLength = chat.history.length;
-              chat.history = chat.history.filter(msg => !(msg.role === 'system' && msg.content.includes(notificationIdentifier)));
+              chat.history = chat.history.filter(msg => !window.QzoneNotices.belongsToPost(msg, postId));
               if (chat.history.length < originalHistoryLength) await db.chats.put(chat);
             }
             await renderQzonePosts();
@@ -2382,6 +2341,7 @@ window.initEventBindingsB = function(state, db) {
         if (!post.comments) post.comments = [];
 
         const newComment = {
+          rrOrigin: 'user',
           commenterId: 'user',
           commenterName: state.qzoneSettings.nickname,
           text: commentText,
@@ -2395,26 +2355,8 @@ window.initEventBindingsB = function(state, db) {
           comments: post.comments
         });
 
-        let postSummary = (post.publicText || post.content || '').substring(0, 30);
-        const userNickname = state.qzoneSettings.nickname;
-        const notifiedAiIds = window.CharacterIdentity.notificationIds(post, newComment);
-        for (const aiId of notifiedAiIds) {
-          const chat = state.chats[aiId];
-          if (chat && !chat.isGroup) {
-            const stickerMatch = state.userStickers.find(s => s.url === commentText);
-            let notificationText = stickerMatch ? `用户'${userNickname}'刚刚在你的动态“${postSummary}”下，发送了一个表情评论，意思是：“${stickerMatch.name}”。` :
-              newComment.replyTo ? `用户'${userNickname}'刚刚在你的动态“${postSummary}”下，回复了'${currentQzoneReplyContext.replyToDisplayName}'的评论，内容是：“${commentText}”。` :
-                `用户'${userNickname}'刚刚评论了你的动态“${postSummary}”，内容是：“${commentText}”。`;
-            const historyMessage = {
-              role: 'system',
-              content: `[系统提示：${notificationText}请你对此作出回应。]`,
-              timestamp: Date.now(),
-              isHidden: true
-            };
-            chat.history.push(historyMessage);
-            await db.chats.put(chat);
-          }
-        }
+        const sticker = state.userStickers.find(s => s.url === commentText);
+        await window.QzoneNotices.notifyComment(post, newComment, sticker);
 
         commentInput.value = '';
         clearQzoneReplyContext(postContainer);

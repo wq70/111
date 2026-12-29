@@ -18,6 +18,131 @@
   const help = text => `<p class="rr-help">${text}</p>`;
   const detail = (title, body, open = false) => `<details class="rr-section"${open ? ' open' : ''}><summary>${title}</summary><div class="rr-section-body">${body}</div></details>`;
 
+  const { phones, views, original } = window.RuleViews;
+  const allViews = Object.entries(views).flatMap(([phone, items]) => Object.keys(items).map(view => phone + '.' + view));
+  let legacyRange = false;
+  const viewBox = key => $('rr-view-' + key);
+  function setupRanges(body, advanced) {
+    const box = document.createElement('section');
+    box.id = 'rr-ranges';
+    box.innerHTML = `<h3>内容来源</h3>
+      <div class="rr-check-grid">${check('origin-ai', 'AI 生成')}${check('origin-user', '用户输入')}</div>
+      <p role="status" class="rr-help" id="rr-origin-hint"></p>
+      ${check('after-edit', '手动修改后继续生效')}
+      <div class="rr-view-header"><h3>生效界面</h3><button type="button" data-all="all">全选</button><button type="button" data-all="none">全不选</button></div>
+      ${Object.entries(views).map(([phone, items]) => `<details class="rr-phone-group">
+        <summary>${phones[phone]}<span id="rr-count-${phone}"></span></summary>
+        ${check('all-' + phone, '选择这部手机的全部界面')}
+        <div class="rr-check-grid">${Object.entries(items).map(([key, name]) => check('view-' + phone + '.' + key, name)).join('')}</div>
+      </details>`).join('')}
+      <p id="rr-view-hint" class="rr-help"></p>
+      <p class="rr-help">只处理已选来源的本地文字。B 站、论坛和音乐的在线搜索结果保持原样。</p>`;
+    body.insertBefore(box, $('rr-editor-basic'));
+    box.addEventListener('change', event => {
+      const id = event.target.id;
+      if (id.startsWith('rr-all-')) {
+        const phone = id.slice('rr-all-'.length);
+        for (const key of allViews) if (key.startsWith(phone + '.')) viewBox(key).checked = event.target.checked;
+      }
+      changedRange();
+    });
+    for (const btn of box.querySelectorAll('[data-all]')) btn.onclick = () => {
+      for (const key of allViews) viewBox(key).checked = btn.dataset.all === 'all';
+      changedRange();
+    };
+    const testArea = $('rr-test-input').closest('details');
+    testArea.id = 'rr-preview-panel';
+    testArea.querySelector('summary').textContent = '完整界面预览与测试';
+    advanced.prepend(testArea);
+    const testFields = $('rr-test-input').closest('label');
+    testFields.insertAdjacentHTML('beforebegin', `<div class="rr-grid">
+      ${select('test-phone', '预览手机', phones)}${select('test-view', '预览界面', views.ephone)}
+      ${select('test-origin', '内容来源', {ai:'AI 生成', user:'用户输入', '':'未指定'})}
+      ${select('test-mode', '单条设置', {'':'跟随规则',on:'修改后仍生效',off:'停用正则'})}
+    </div>${check('test-edited', '已手动修改')}`);
+    $('rr-test-output').insertAdjacentHTML('beforebegin', '<div id="rr-device-host" hidden></div>');
+    $('rr-test-role').closest('label').firstChild.textContent = '发言身份';
+    $('rr-role').closest('label').firstChild.textContent = '发言身份';
+    $('rr-test-phone').onchange = () => {
+      const phone = value('test-phone');
+      const choices = views[phone];
+      $('rr-test-view').replaceChildren(...Object.entries(choices).map(([k, label]) => new Option(label, k)));
+      const first = Object.keys(choices).find(k => viewBox(phone + '.' + k).checked);
+      if (first) setValue('test-view', first);
+      syncType();
+    };
+    $('rr-test-view').onchange = syncType;
+    $('rr-test-type').onchange = () => {
+      if (value('test-phone') !== 'ephone') return;
+      setValue('test-view', { text:'chat', offline_text:'offline', thoughts:'thoughts' }[value('test-type')]);
+    };
+    $('rr-test-origin').onchange = () => setValue('test-role', value('test-origin') === 'user' ? 'user' : 'assistant');
+    $('rule-chat-id-select').parentElement.addEventListener('change', event => {
+      const selected = event.target;
+      if (selected.checked && selected.value !== 'global' && state.chats[selected.value]) {
+        setValue('test-chat', selected.value);
+      }
+      schedulePreview();
+    });
+  }
+
+  function syncType() {
+    const view = value('test-view');
+    setValue('test-type', view === 'offline' ? 'offline_text' : ['thoughts','jottings'].includes(view) ? 'thoughts' : 'text');
+  }
+
+  function changedRange() {
+    legacyRange = false;
+    optionsDirty = true;
+    updateRange();
+    const {origins, views: selected} = readRange();
+    if (origins.length === 1 && !origins.includes(value('test-origin'))) {
+      setValue('test-origin', origins[0]);
+      $('rr-test-origin').onchange();
+    }
+    if (selected.length && !selected.includes(value('test-phone') + '.' + value('test-view'))) {
+      setValue('test-phone', selected[0].split('.')[0]);
+      $('rr-test-phone').onchange();
+    }
+    schedulePreview();
+  }
+
+  function readRange() {
+    return { views: allViews.filter(key => viewBox(key).checked),
+      origins: ['ai', 'user'].filter(key => value('origin-' + key)), afterEdit: value('after-edit') };
+  }
+
+  function updateRange() {
+    const range = readRange();
+    for (const [phone, items] of Object.entries(views)) {
+      const count = range.views.filter(key => key.startsWith(phone + '.')).length;
+      const total = Object.keys(items).length;
+      $('rr-count-' + phone).textContent = count + ' / ' + total;
+      $('rr-all-' + phone).indeterminate = count > 0 && count < total;
+      setValue('all-' + phone, count === total);
+    }
+    $('rr-origin-hint').textContent = legacyRange
+      ? '沿用旧规则。更改本区设置后，来源不明的内容需要先指定来源。'
+      : range.origins.length ? 'AI 代写和模拟联系人自动生成的文字也属于 AI 生成。'
+        : '可以先保存，选好内容来源后规则才会生效。';
+    $('rr-view-hint').textContent = range.views.length ? '' : '还没有选择生效界面。';
+  }
+
+  function fillRange(targets) {
+    legacyRange = !!loaded && !targets;
+    for (const key of ['ai', 'user']) setValue('origin-' + key, legacyRange || targets?.origins?.includes(key));
+    for (const key of allViews) viewBox(key).checked = (targets?.views || (legacyRange ? original : ['ephone.chat', 'ephone.offline'])).includes(key);
+    setValue('after-edit', targets?.afterEdit !== false);
+    updateRange();
+  }
+
+  function previewMeta() {
+    const phone = value('test-phone'), view = value('test-view'), key = phone + '.' + view;
+    const field = view === 'jottings' ? 'randomJottings' : view === 'thoughts' ? (value('field') === 'custom' ? 'custom' : 'heartfeltVoice') : 'content';
+    return { rrView: key, rrAdditional: !original.includes(key), rrOrigin: value('test-origin'),
+      rrEdited: value('test-edited'), rrMode: value('test-mode'), field };
+  }
+
   function init() {
     const modal = $('rule-editor-modal');
     const screen = $('rendering-rules-screen');
@@ -50,6 +175,7 @@
     body.insertBefore(basic, body.children[2]);
     advanced.innerHTML = detail('更多功能与测试', advanced.innerHTML);
     body.appendChild(advanced);
+    setupRanges(body, advanced);
     basic.addEventListener('input', event => editorChanged(event));
     basic.addEventListener('change', event => editorChanged(event));
     advanced.addEventListener('input', event => editorChanged(event));
@@ -89,7 +215,7 @@
     if (id === 'rr-action' && event.target.value === 'format' && !loaded?.options?.format) {
       $('rr-fmt-newlines').checked = true; $('rr-fmt-trailingSpace').checked = true; $('rr-fmt-blankLines').checked = true; $('rr-protect-code').checked = true;
     }
-    if (id === 'rr-action' || id === 'rr-match-mode') $('rr-editor-tools').querySelector('.rr-section').open = value('action') !== 'replace' || value('match-mode') === 'markers';
+    if (id === 'rr-action' || id === 'rr-match-mode') $('rr-editor-tools').lastElementChild.open = value('action') !== 'replace' || value('match-mode') === 'markers';
     updateConditional(); schedulePreview();
   }
 
@@ -115,6 +241,7 @@
   function value(id) { const element = $('rr-' + id); return element.type === 'checkbox' ? element.checked : element.value; }
 
   function fillOptions(options = {}) {
+    fillRange(options.targets);
     for (const [id, key] of Object.entries(optionFields)) setValue(id, options[key] ?? defaults[key]);
     for (const key of formatKeys) setValue('fmt-' + key, options.format?.[key]);
     setValue('punctuation', options.format?.punctuation); setValue('indent', options.format?.indent); setValue('list-prefix', options.format?.listPrefix);
@@ -129,8 +256,9 @@
   }
 
   function readOptions() {
-    if (!optionsDirty) return loaded?.options ? clone(loaded.options) : undefined;
+    if (!optionsDirty && loaded) return loaded.options ? clone(loaded.options) : undefined;
     const options = { ...(loaded?.options || {}) };
+    if (!legacyRange) options.targets = readRange();
     if (loaded && !loaded.options) options.legacySlashFallback = true;
     for (const [id, key] of Object.entries(optionFields)) {
       const result = value(id);
@@ -164,13 +292,23 @@
     clearTimeout(previewTimer); previewSequence++;
     loaded = rule ? clone(rule) : null; optionsDirty = false; metadataDirty = false; previewNonce = 0;
     fillOptions(rule?.options);
-    $('rr-editor-tools').querySelector('.rr-section').open = !!rule?.options && (rule.options.action !== 'replace' && !!rule.options.action || rule.options.matchMode === 'markers');
+    $('rr-editor-tools').lastElementChild.open = !!rule?.options && (rule.options.action !== 'replace' && !!rule.options.action || rule.options.matchMode === 'markers');
+    $('rr-preview-panel').open = false;
+    $('rr-device-host').replaceChildren();
+    $('rr-device-host').hidden = true;
+    setValue('test-phone', (readRange().views[0] || 'ephone.chat').split('.')[0]);
+    $('rr-test-phone').onchange();
+    setValue('test-origin', readRange().origins[0] || 'ai');
+    $('rr-test-origin').onchange();
+    setValue('test-mode', ''); setValue('test-edited', false); setValue('test-stage', 'display');
     for (const [id, key] of [['author', 'author'], ['source-url', 'sourceUrl'], ['license', 'license'], ['description', 'description']]) setValue(id, rule?.[key]);
     setValue('test-input', ''); setValue('macro-candidates', '晴朗\n多云\n小雨');
     for (const id of ['rr-test-status', 'rr-test-output', 'rr-test-trace', 'rr-test-match']) $(id).textContent = '';
     $('rr-json-wrap').hidden = true;
     $('rr-test-chat').innerHTML = `<option value="global">公用测试</option>${Object.values(state.chats || {}).map(chat => `<option value="${esc(chat.id)}">${esc(chat.name)}</option>`).join('')}`;
-    if (state.activeChatId && state.chats[state.activeChatId]) $('rr-test-chat').value = state.activeChatId;
+    for (const group of $('rr-ranges').querySelectorAll('details')) group.open = false;
+    const boundChat = [rule?.chatId].flat().find(id => state.chats[id]);
+    if (boundChat || state.chats[state.activeChatId]) $('rr-test-chat').value = boundChat || state.activeChatId;
     updateConditional();
     if (rule?.importNotes) $('rr-editor-status').textContent = rule.importNotes;
     if (rule?.options && ((rule.options.roles?.length || 0) > 1 || (rule.options.types?.length || 0) > 1 || (rule.options.fields?.length || 0) > 1)) $('rr-editor-status').textContent = '此规则包含多个来源、类型或字段，已保留；可在高级配置中编辑。';
@@ -187,6 +325,8 @@
     const inputText = override?.input ?? value('test-input');
     const meta = { messageId: 'preview', previewNonce, timestamp: Date.now(), role: override?.role || value('test-role'), type: override?.type || value('test-type'), field: override?.field || (value('test-type') === 'thoughts' ? 'heartfeltVoice' : 'content'), isGroup: !!state.chats[value('test-chat')]?.isGroup };
     const stage = override?.stage || value('test-stage');
+    Object.assign(meta, previewMeta());
+    if (override?.field) meta.field = override.field;
     $('rr-test-status').textContent = '正在测试…';
     try {
       const rule = currentRule();
@@ -199,6 +339,9 @@
       }
       const result = await window.RenderingRuleRuntime.run(inputText, rules, value('test-chat'), meta, stage, true);
       if (seq !== previewSequence) return result;
+      const host = $('rr-device-host');
+      host.hidden = stage !== 'display';
+      if (!host.hidden) window.RulePreview.show(host, result, meta, state.chats[value('test-chat')]);
       const matched = result.trace.reduce((sum, item) => sum + item.matched, 0);
       $('rr-test-status').textContent = result.warnings.length ? result.warnings.join('；') : `${matched} 处匹配${result.excluded ? '，整条消息已排除' : ''}。${matched ? '处理结果如下。' : '请查看规则状态、范围、条件和执行记录。'}`;
       $('rr-test-output').innerHTML = result.isHtml ? window.RenderingRuleRuntime.sanitizeNewHtml(result.content) : esc(result.content).replace(/\n/g, '<br>');
@@ -206,7 +349,7 @@
       await highlightMatches(inputText, rule, seq);
       return result;
     } catch (error) {
-      if (seq === previewSequence) { $('rr-test-status').textContent = error.message; $('rr-test-output').textContent = ''; $('rr-test-match').textContent = ''; $('rr-test-trace').textContent = ''; }
+      if (seq === previewSequence) { $('rr-device-host').hidden = true; $('rr-test-status').textContent = error.message; $('rr-test-output').textContent = ''; $('rr-test-match').textContent = ''; $('rr-test-trace').textContent = ''; }
       return null;
     }
   }
@@ -215,6 +358,7 @@
     // Use the same interruptible executor; avoid a second regex scan on the UI thread.
     const markerRule = { ...rule, isEnabled: true, doNotSend: false, chatId: ['global'], template: '$&', options: { ...(rule.options || {}), action: 'highlight', stages: ['display'], stop: '', roles: [], types: [], fields: [], after: null, chatKind: '', condition: {} } };
     if (['map', 'format'].includes(rule.options?.action)) { $('rr-test-match').textContent = text; return; }
+    delete markerRule.options.targets;
     const result = await window.RenderingRuleRuntime.run(text, [markerRule], 'global', {}, 'display', true);
     if (seq === previewSequence) $('rr-test-match').innerHTML = result.isHtml ? window.RenderingRuleRuntime.sanitizeNewHtml(result.content) : esc(text).replace(/\n/g, '<br>');
   }
@@ -234,7 +378,7 @@
     if (!result || result.warnings.length) return;
     try {
       const samples = JSON.parse(value('samples') || '[]');
-      samples.push({ input: value('test-input'), expected: result.content, role: value('test-role'), type: value('test-type'), stage: value('test-stage'), chatId: value('test-chat'), previewNonce });
+      samples.push({ input: value('test-input'), expected: result.content, role: value('test-role'), type: value('test-type'), stage: value('test-stage'), chatId: value('test-chat'), previewNonce, viewMeta: previewMeta() });
       setValue('samples', JSON.stringify(samples, null, 2)); optionsDirty = true;
       $('rr-test-status').textContent = '样本已加入，保存规则后保留。';
     } catch (error) { $('rr-test-status').textContent = error.message; }
@@ -245,7 +389,7 @@
       const samples = JSON.parse(value('samples') || '[]');
       const rule = currentRule(), lines = [];
       for (const [index, sample] of samples.entries()) {
-        const result = await window.RenderingRuleRuntime.run(String(sample.input ?? ''), [rule], sample.chatId || 'global', { messageId: 'preview', role: sample.role || 'assistant', type: sample.type || 'text', field: sample.field || 'content', timestamp: sample.timestamp || Date.now(), previewNonce: sample.previewNonce || 0 }, sample.stage || 'display', true);
+        const result = await window.RenderingRuleRuntime.run(String(sample.input ?? ''), [rule], sample.chatId || 'global', { messageId: 'preview', role: sample.role || 'assistant', type: sample.type || 'text', field: sample.field || 'content', timestamp: sample.timestamp || Date.now(), previewNonce: sample.previewNonce || 0, isGroup: !!state.chats[sample.chatId]?.isGroup, ...sample.viewMeta }, sample.stage || 'display', true);
         lines.push(`样本 ${index + 1}：${result.content === sample.expected && !result.warnings.length ? '通过' : '未通过'}${result.warnings.length ? ' — ' + result.warnings.join('；') : ''}`);
       }
       $('rr-test-status').textContent = samples.length ? lines.join('；') : '尚未添加样本。';
@@ -302,6 +446,14 @@
       event.preventDefault(); event.stopPropagation(); await reorder(source, rule.id);
     });
     card.appendChild(row);
+    const targets = rule.options?.targets;
+    if (targets) {
+      const hint = document.createElement('p');
+      hint.className = 'rr-help';
+      hint.textContent = !targets.origins?.length ? '未选择内容来源，暂不生效' : !targets.views?.length ? '未选择界面，暂不生效' :
+        targets.origins.map(k => k === 'ai' ? 'AI 生成' : '用户输入').join('、') + ' · ' + targets.views.length + ' 个界面';
+      card.append(hint);
+    }
   }
 
   function sortedRules() { return list.map((rule, index) => ({ rule, index })).sort((a, b) => (a.rule.executionOrder ?? a.rule.options?.order ?? a.index) - (b.rule.executionOrder ?? b.rule.options?.order ?? b.index)).map(item => item.rule); }

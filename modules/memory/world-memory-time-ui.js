@@ -12,7 +12,6 @@
   function render(chat) {
     const e = engine();
     const c = e.config(chat);
-    const current = e.clock(chat);
     const own = chat.settings.memoryTime;
     const timelines = c.timelines || [{ id: c.timelineId, name: c.timelineName }];
     return `<div class="memory-time-settings" data-memory-time-chat="${escape(chat.id)}">
@@ -29,14 +28,6 @@
         ${select('decayBasis', '新记忆时间衰减', c.decayBasis, [['world', '按世界时间'], ['real', '按现实时间'], ['off', '不按时间衰减']])}
         <label class="memory-time-row"><span>衰减半衰期（天）</span><input data-memory-time="halfLifeDays" class="settings-num-input memory-time-number" type="number" min="0.01" step="any" value="${c.halfLifeDays}"></label>
         <div class="memory-time-actions"><button type="button" data-memory-time-save-global>将这些规则保存为全局默认</button></div>
-        ${select('clockMode', '本聊天世界时钟', c.clockMode, [['real','使用现实时间'], ['global', '使用现有世界时钟'], ['independent', '使用独立世界时钟']])}
-        <div data-memory-time-own-clock ${c.clockMode === 'independent' ? '' : 'hidden'}>
-          <label class="memory-time-field"><span>独立日期与时间</span><input data-memory-clock-date type="datetime-local" class="settings-num-input" value="${e.toInput(current.time, current.timeZone)}"></label>
-          <label class="memory-time-field"><span>时区</span><input data-memory-clock-zone class="settings-num-input" value="${escape(current.timeZone)}" placeholder="Asia/Shanghai 或 UTC"></label>
-          <label class="memory-time-row"><span>流逝倍率</span><input data-memory-clock-rate type="number" min="0" step="any" class="settings-num-input memory-time-number" value="${current.rate}"></label>
-          <div class="memory-time-actions"><button type="button" data-memory-clock-apply>应用独立时间</button><button type="button" data-memory-clock-pause>${current.paused ? '继续独立时间' : '暂停独立时间'}</button></div>
-          <div class="memory-time-help">倍率 1 为正常流逝，0 为固定时间。点「应用独立时间」选择如何处理历史记录。</div>
-        </div>
         ${select('timelineId', '当前时间线', c.timelineId, timelines.map(item => [escape(item.id), escape(item.name)]))}
         <div class="memory-time-actions"><button type="button" data-memory-time-new-timeline>新建时间线</button></div>
         ${toggle('includeOtherEvents', '调用其他时间线的事件', c.includeOtherEvents)}
@@ -50,32 +41,26 @@
     const current = engine().clock(chat);
     const status = root.querySelector('[data-memory-time-status]');
     const usesWorld = c.linked && current.enabled;
-    status.textContent = `当前使用${usesWorld ? '世界' : '现实'}时间：${engine().format(usesWorld ? current.time : Date.now(), current.timeZone)}${usesWorld && current.paused ? '（已暂停）' : ''}`;
+    status.textContent = `新记忆使用${usesWorld ? '世界' : '现实'}时间：${engine().format(usesWorld ? current.time : Date.now(), current.timeZone)}${usesWorld && current.paused ? '（已暂停）' : ''}`;
     root.querySelectorAll('[data-memory-time]').forEach(input => {
       const key = input.dataset.memoryTime;
       const value = key === 'scope' ? (chat.settings.memoryTime?.inherit === false ? 'chat' : 'global') : c[key];
       if (input.type === 'checkbox') input.checked = !!value;
       else input.value = String(value);
     });
-    root.querySelector('[data-memory-time-own-clock]').hidden = c.clockMode !== 'independent';
-    root.querySelector('[data-memory-clock-pause]').textContent = current.paused ? '继续独立时间' : '暂停独立时间';
+    window.StoryTimeDialog?.refresh(root, chat);
   }
   function refreshAll(chat) {
-    document.querySelectorAll('.memory-time-settings').forEach(root => {
+    document.querySelectorAll('[data-memory-time-chat]').forEach(root => {
       const item = window.state?.chats?.[root.dataset.memoryTimeChat];
-      if (item && (!chat || item.id === chat.id)) {
-        refresh(root, item);
-        const clock = engine().clock(item);
-        root.querySelector('[data-memory-clock-date]').value = engine().toInput(clock.time,clock.timeZone);
-        root.querySelector('[data-memory-clock-zone]').value = clock.timeZone;
-        root.querySelector('[data-memory-clock-rate]').value = clock.rate;
-        window.StoryTimeDialog?.refresh(item);
-      }
+      if (item && (!chat || item.id === chat.id)) refresh(root, item);
     });
+    window.TimeAwareness?.updateRoleTimePreview(true);
   }
   function bind(root, chat) {
     if (!root || root.dataset.memoryTimeBound) return;
     root.dataset.memoryTimeBound = 'true';
+    window.StoryTimeDialog?.bind(root, chat);
     refresh(root, chat);
     root.querySelector('[data-memory-time-expand]').addEventListener('click', event => {
       const button = event.currentTarget;
@@ -88,10 +73,11 @@
     async function act(action) {
       if (saving) return;
       saving = true;
-      root.querySelectorAll('input, select, button').forEach(input => { input.disabled = true; });
+      const controls = [...root.querySelectorAll('input, select, button')].filter(input => !input.disabled);
+      controls.forEach(input => { input.disabled = true; });
       try { const saved = await action(); refreshAll(); if (saved === false) return; toast('记忆时间设置已保存'); }
       catch (error) { refresh(root, chat); toast(error.message || '保存失败，请重试', 'error'); }
-      finally { saving = false; root.querySelectorAll('input, select, button').forEach(input => { input.disabled = false; }); }
+      finally { saving = false; controls.forEach(input => { input.disabled = false; }); }
     }
     root.querySelectorAll('[data-memory-time]').forEach(input => input.addEventListener('change', () => act(async () => {
       const key = input.dataset.memoryTime;
@@ -101,44 +87,13 @@
       if (key === 'scope') next = { ...current, inherit: value === 'global' };
       else next[key] = value;
       if (key === 'halfLifeDays' && (!Number.isFinite(value) || value <= 0)) throw new Error('半衰期必须大于 0');
-      if (key === 'clockMode' && value === 'independent' && !next.clock) {
-        const clock = engine().clock(chat);
-        next.clock = { anchorTime: clock.time, anchorReal: Date.now(), timeZone: clock.timeZone, rate: clock.rate, paused: clock.paused, pausedAt: clock.paused ? Date.now() : null, pauseHistory: [] };
-      }
       if (key === 'timelineId') next.timelineName = next.timelines?.find(item => item.id === value)?.name || current.timelineName;
-      if (key !== 'clockMode') await engine().saveConfig(chat, next);
-      if (key === 'clockMode') {
-        if (!await window.StoryTime.change(chat,next)) return false;
-        const clock = engine().clock(chat);
-        root.querySelector('[data-memory-clock-date]').value = engine().toInput(clock.time, clock.timeZone);
-        root.querySelector('[data-memory-clock-zone]').value = clock.timeZone;
-        root.querySelector('[data-memory-clock-rate]').value = clock.rate;
-      }
+      await engine().saveConfig(chat, next);
     })));
     root.querySelector('[data-memory-time-save-global]').addEventListener('click', () => act(async () => {
       const c = engine().config(chat);
       const ruleKeys = ['linked', 'relativeBasis', 'explicitPriority', 'undated', 'decayBasis', 'halfLifeDays'];
       await engine().saveGlobal(Object.fromEntries(ruleKeys.map(key => [key, c[key]])));
-    }));
-    root.querySelector('[data-memory-clock-apply]').addEventListener('click', () => act(async () => {
-      const timeZone = engine().zone(root.querySelector('[data-memory-clock-zone]').value.trim());
-      const rate = Number(root.querySelector('[data-memory-clock-rate]').value);
-      if (!Number.isFinite(rate) || rate < 0) throw new Error('倍率必须是大于或等于 0 的数字');
-      const anchorTime = engine().parseInput(root.querySelector('[data-memory-clock-date]').value, timeZone);
-      const c = engine().config(chat);
-      return window.StoryTime.change(chat, { ...c, inherit: chat.settings.memoryTime?.inherit !== false,
-        clockMode: 'independent', clock: { ...c.clock, anchorTime, anchorReal: Date.now(), rate, timeZone, paused: !!c.clock?.paused } });
-    }));
-    root.querySelector('[data-memory-clock-pause]').addEventListener('click', () => act(async () => {
-      const current = engine().clock(chat);
-      const c = engine().config(chat);
-      const pauseHistory = [...(c.clock?.pauseHistory || [])];
-      const now = Date.now();
-      if (current.paused && Number.isFinite(c.clock?.pausedAt)) pauseHistory.push({ start: c.clock.pausedAt, end: now });
-      await engine().saveConfig(chat, { ...c, inherit: chat.settings.memoryTime?.inherit !== false,
-        clockMode: 'independent', clock: { anchorTime: current.time, anchorReal: now, rate: current.rate, timeZone: current.timeZone,
-          paused: !current.paused, pausedAt: current.paused ? null : now, pauseHistory: pauseHistory.slice(-100) } });
-      root.querySelector('[data-memory-clock-date]').value = engine().toInput(current.time, current.timeZone);
     }));
     root.querySelector('[data-memory-time-new-timeline]').addEventListener('click', async () => {
       const name = await showCustomPrompt('新建时间线', '填写名称。旧记忆保留；下方可选择是否继续调用其他时间线的事件和设定。', '', 'text');
@@ -157,16 +112,16 @@
     const timer = setInterval(() => {
       if (!root.isConnected) { clearInterval(timer); return; }
       if (!saving && !root.closest('[hidden]')) {
+        window.StoryTimeDialog?.refresh(root, chat, true);
         const status = root.querySelector('[data-memory-time-status]');
         const c = engine().config(chat), clock = engine().clock(chat);
-        status.textContent = `当前使用${c.linked && clock.enabled ? '世界' : '现实'}时间：${engine().format(c.linked && clock.enabled ? clock.time : Date.now(), clock.timeZone)}${c.linked && clock.paused ? '（已暂停）' : ''}`;
+        status.textContent = `新记忆使用${c.linked && clock.enabled ? '世界' : '现实'}时间：${engine().format(c.linked && clock.enabled ? clock.time : Date.now(), clock.timeZone)}${c.linked && clock.paused ? '（已暂停）' : ''}`;
       }
     }, 60000);
   }
   function mount(chat) {
     const host = document.getElementById('memory-time-settings-host');
     if (!host || !chat) return;
-    window.StoryTimeDialog?.mount(chat);
     host.innerHTML = render(chat);
     bind(host.firstElementChild, chat);
   }

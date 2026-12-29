@@ -173,6 +173,103 @@ test('通知只送帖子作者与实际被回复者；删除角色不回退同�
   assert.deepEqual([...f.identity.notificationIds({ authorId: 'user' }, { replyTo: '杰克', replyToId: 'b' })], []);
 });
 
+function qzoneFixture() {
+  const f = fixture();
+  const { context, stored, state, a, b } = f;
+  state.qzoneSettings.nickname = '空间昵称';
+  a.settings.myNickname = '小鱼甲';
+  b.settings.myNickname = '小鱼乙';
+  b.settings.myRealName = '本名';
+  context.db.qzonePosts.each = async visit => stored.forEach(visit);
+  context.db.qzonePosts.bulkGet = async ids => ids.map(id => stored.get(id));
+  context.db.renderingRules = { toArray: async () => [] };
+  context.document = { getElementById: () => null, addEventListener() {} };
+  vm.runInContext(source('modules/qzone.js'), context);
+  vm.runInContext(source('modules/rendering-rules.js'), context);
+  return { ...f, notices: context.window.QzoneNotices, send: context.window.filterHistoryWithDoNotSendRules };
+}
+
+const hidden = (content, timestamp = 10) => ({ role: 'system', isHidden: true, content, timestamp });
+
+test('新旧发布通知用所属聊天的昵称，留空用我，正文不作二次替换，原记录不变', async () => {
+  const { a, b, send, notices } = qzoneFixture();
+  const summary = '你刚刚发布 (ID: 99)\n{{user_nickname}}';
+  const post = notices.noticeMessage(a, { kind: 'post', postId: 4, summary });
+  assert.ok(post.content.startsWith('[系统提示：小鱼甲刚刚发布'));
+  assert.equal(notices.belongsToPost(post, 99), false);
+  const old = hidden('[系统提示：你刚刚发布了一条动态(ID: 5)，内容摘要是：“你好”。请结合人设、世界观和最近聊天内容评论。]');
+  const long = hidden('[系统提示：用户刚刚发布了一条动态(ID: 6)，内容摘要是：“往日”。请你【结合自己的角色设定、世界观和你们的最近聊天内容】，对这条动态发表一条自然的评论。]');
+  const input = [old, long, { ...old, role: 'user' }, { ...old, isHidden: false }, { ...old, isExcluded: true }];
+  const original = structuredClone(input);
+  const output = await send(input, b.id);
+  assert.equal(output.length, 4);
+  assert.equal(output[0].content, old.content.replace('你刚刚', '小鱼乙刚刚'));
+  assert.equal(output[1].content, long.content.replace('用户刚刚', '小鱼乙刚刚'));
+  assert.equal(output[2].content, old.content);
+  assert.equal(output[3].content, old.content);
+  assert.deepEqual(input, original);
+  a.settings.myNickname = '';
+  const [updated] = await send([post], a.id);
+  assert.ok(updated.content.startsWith('[系统提示：我刚刚发布'));
+  assert.ok(updated.content.includes(summary));
+});
+
+test('文字和两种表情通知区分作者与接收者，改昵称后删除仍只对应一条', async () => {
+  const { a, b, notices, send } = qzoneFixture();
+  const own = { id: 2, authorId: 'user', content: '雨天' };
+  const reply = { commenterId: 'user', text: '到家', replyTo: '杰克', replyToId: 'b', timestamp: 15 };
+  const old = hidden("[系统提示：用户'空间昵称'刚刚在你的动态“雨天”下，回复了'杰克（B）'的评论，内容是：“到家”。请你对此作出回应。]");
+  b.history.push(old);
+  await notices.notifyComment(own, reply);
+  for (const panel of [false, true]) {
+    await notices.notifyComment(own, { ...reply, timestamp: panel ? 20 : 18 }, { name: '开心' }, panel);
+  }
+  assert.equal(a.history.length, 0);
+  assert.equal(b.history.length, 4);
+  for (const message of b.history.slice(1)) assert.match(message.content, /小鱼乙发布的动态/);
+  b.settings.myNickname = '新昵称';
+  assert.match((await send([b.history[2]], b.id))[0].content, /新昵称发布的动态/);
+  await notices.removeCommentNotice(own, reply);
+  assert.equal(b.history.length, 3);
+  assert.equal(b.history[0], old);
+  assert.ok(b.history.slice(1).every(message => message.content.includes('开心')));
+  await notices.notifyComment({ ...own, id: 3, authorId: 'a' }, reply);
+  assert.match(a.history.at(-1).content, /小鱼甲.*在你的动态/);
+  assert.match(b.history.at(-1).content, /新昵称.*在杰克（A）发布的动态/);
+  const [linked] = await notices.forHistory(a, a.history, b);
+  assert.match(linked.content, /小鱼甲.*在杰克（A）发布的动态/);
+});
+
+test('旧回复和表情从动态核对作者，摘要相同、编号失配或原文丢失时不会错认角色', async () => {
+  const { a, b, stored, send, notices, state } = qzoneFixture();
+  const reply = { commenterId: 'user', replyTo: '杰克', replyToId: 'b', text: '收到', timestamp: 7 };
+  const sticker = { ...reply, text: 'sticker-url', meaning: '开心', timestamp: 8 };
+  state.userStickers.push({ url: sticker.text, name: '开心' });
+  const own = { id: 2, authorId: 'user', content: '晴天', comments: [reply, sticker] };
+  stored.set(2, own);
+  stored.set(3, { ...own, id: 3, authorId: 'a', comments: [{ ...reply, replyToId: 'a' }] });
+  const text = hidden("[系统提示：用户'空间昵称'刚刚在你的动态“晴天”下，回复了'杰克（B）'的评论，内容是：“收到”。请你对此作出回应。]");
+  const panel = hidden('[系统提示：\'空间昵称\' 在你的动态(ID: 2, 内容摘要: "晴天")下发送了一个表情评论，意思是："开心"。请你对此作出回应。]');
+  const inline = hidden("[系统提示：用户'空间昵称'刚刚在你的动态“晴天”下，发送了一个表情评论，意思是：“开心”。请你对此作出回应。]");
+  const [byId] = await send([panel], b.id);
+  assert.match(byId.content, /小鱼乙发布的动态.*开心/);
+  for (const msg of await send([text, inline], b.id)) assert.match(msg.content, /在小鱼乙发布的动态/);
+  assert.equal(notices.belongsToPost(text, 2), true);
+  const missing = hidden(panel.content.replace('晴天', '另一条'));
+  const [unknown] = await send([missing], b.id);
+  assert.match(unknown.content, /在动态.*另一条.*开心/);
+  stored.get(3).comments.push(reply);
+  const [ambiguous] = await send([hidden(text.content)], b.id);
+  assert.match(ambiguous.content, /在动态“晴天”.*收到/);
+  assert.match(text.content, /在你的动态/);
+  b.history.push(text, panel);
+  await notices.removeCommentNotice(own, sticker);
+  assert.deepEqual(b.history, [text]);
+  await notices.removeCommentNotice(own, reply);
+  assert.equal(b.history.length, 0);
+  assert.equal(a.history.length, 0);
+});
+
 test('点赞分别记录同名A/B与用户，旧点赞不自动分配', () => {
   const f = fixture(), post = { likes: ['杰克'] };
   assert.equal(f.identity.likedBy(post, 'a'), false);

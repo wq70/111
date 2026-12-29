@@ -280,6 +280,7 @@ function renderStructuredMemoryView() {
   }
   
   window.structuredMemoryManager.renderMemoryTable(chat, container);
+  window.MemoryRevisionUI.attachList(chat, 'table', container);
 
   // ===== 批量操作状态 =====
   let smBatchMode = false;
@@ -382,13 +383,7 @@ function renderStructuredMemoryView() {
   if (batchDeleteBtn) {
     batchDeleteBtn.addEventListener('click', async () => {
       if (smSelectedItems.length === 0) { showToast('请先选择条目', 'info'); return; }
-      const confirmed = await showCustomConfirm('确认批量删除', `确定要删除选中的 ${smSelectedItems.length} 条记忆吗？此操作不可撤销。`, { confirmButtonClass: 'btn-danger', confirmText: '确认删除' });
-      if (confirmed) {
-        window.structuredMemoryManager.batchDelete(chat, smSelectedItems);
-        await db.chats.put(chat);
-        renderStructuredMemoryView();
-        showToast(`已删除 ${smSelectedItems.length} 条记忆`, 'success');
-      }
+      await window.MemoryRevisionUI.remove(chat, 'table', smSelectedItems);
     });
   }
 
@@ -585,7 +580,7 @@ function renderStructuredMemoryView() {
       
       const newContent = await showCustomPrompt('编辑记忆条目', '修改内容：', currentContent, 'textarea', '', { allowFullscreen: true });
       if (newContent !== null && newContent.trim() !== '') {
-        window.structuredMemoryManager.editEntry(chat, category, index, newContent.trim());
+        window.MemoryRevisions.editTable(chat, category, index, newContent.trim());
         await db.chats.put(chat);
         renderStructuredMemoryView();
       }
@@ -596,12 +591,7 @@ function renderStructuredMemoryView() {
     btn.addEventListener('click', async () => {
       const category = btn.dataset.category;
       const index = parseInt(btn.dataset.index);
-      const confirmed = await showCustomConfirm('确认删除', '确定要删除这条记忆吗？');
-      if (confirmed) {
-        window.structuredMemoryManager.deleteEntry(chat, category, index);
-        await db.chats.put(chat);
-        renderStructuredMemoryView();
-      }
+      await window.MemoryRevisionUI.remove(chat, 'table', [{ category, index }]);
     });
   });
   
@@ -630,12 +620,18 @@ function renderStructuredMemoryView() {
       const itemCount = (mem._custom[code] || []).length;
       
       const confirmed = await showCustomConfirm('确认删除分类',
-        `确定要删除分类"${catName}"吗？${itemCount > 0 ? `其中的 ${itemCount} 条记忆也会被删除。` : ''}此操作不可撤销。`,
+        `确定要删除分类"${catName}"吗？${itemCount > 0 ? `其中的 ${itemCount} 条记忆会移入回收站。` : ''}`,
         { confirmButtonClass: 'btn-danger', confirmText: '确认删除' }
       );
       if (confirmed) {
-        window.structuredMemoryManager.deleteCustomCategory(chat, code);
-        await db.chats.put(chat);
+        if (itemCount) {
+          const selected = Array.from({ length: itemCount }, (_, index) => ({ category: code, index }));
+          try { await window.MemoryRevisions.remove(chat, 'table', selected, code); }
+          catch (error) { showToast(error.message, 'error'); return; }
+        } else {
+          window.structuredMemoryManager.deleteCustomCategory(chat, code);
+          await db.chats.put(chat);
+        }
         renderStructuredMemoryView();
         showToast(`分类"${catName}"已删除`, 'info');
       }

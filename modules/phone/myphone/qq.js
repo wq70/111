@@ -5,14 +5,44 @@
   let myPhoneConversationRenderVersion = 0;
   window.invalidateMyPhoneConversationRender = () => { myPhoneConversationRenderVersion += 1; };
 
+  function myPhoneRuleConfig(char, view, item, refresh) {
+    return {
+      phone: 'myphone', view, chatId: char.id, item,
+      save: () => db.chats.put(char),
+      refresh: () => {
+        if (state.chats[activeMyPhoneCharacterId] === char) return refresh?.();
+      }
+    };
+  }
+
+  // 折叠卡片、链接和设置按钮有自己的点击操作，不要同时打开列表项。
+  function bindMyPhoneRuleRow(row, open) {
+    row.addEventListener('click', event => {
+      if (!event.target.closest('summary, a, button')) open();
+    });
+  }
+
+  function myPhoneConversationRules(char, index) {
+    return {
+      rrPhone: 'myphone', rrChatId: char.id,
+      rrSave: () => db.chats.put(char),
+      rrRefresh: async () => {
+        if (state.chats[activeMyPhoneCharacterId] !== char) return;
+        await renderMyPhoneSimulatedQQ();
+        if (myphoneActiveConversationIndex === index && state.chats[activeMyPhoneCharacterId] === char) {
+          await openMyPhoneConversation(index, true);
+        }
+      }
+    };
+  }
+
   async function renderMyPhoneSimulatedQQ() {
     const listEl = document.getElementById('myphone-chat-list');
     listEl.innerHTML = '';
     const char = state.chats[activeMyPhoneCharacterId];
     if (!char) return;
 
-    const userDisplayName = state.qzoneSettings.nickname || '我';
-    const lastRealMessage = char.history.filter(m => !m.isHidden).slice(-1)[0] || { content: '...' };
+    const lastRealMessage = char.history.filter(m => !m.isHidden).at(-1);
 
     let lastMsgContent = '...';
     if (lastRealMessage) {
@@ -48,11 +78,19 @@
           <div class="name-line">
               <span class="name">${char.name}</span>
           </div>
-          <div class="last-msg">${String(lastMsgContent).substring(0, 20)}...</div>
+          <div class="last-msg"></div>
       </div>
   `;
-    charChatItem.addEventListener('click', () => openMyPhoneConversation(-1));
+    bindMyPhoneRuleRow(charChatItem, () => openMyPhoneConversation(-1));
     listEl.appendChild(charChatItem);
+    const preview = charChatItem.querySelector('.last-msg');
+    preview.textContent = String(lastMsgContent).substring(0, 20) + '...';
+    if (typeof lastRealMessage?.content === 'string') {
+      window.RuleViews?.attach(preview, {
+        ...myPhoneRuleConfig(char, 'list', lastRealMessage, renderMyPhoneSimulatedQQ),
+        text: lastRealMessage.content, role: lastRealMessage.role
+      });
+    }
 
     const simulatedConversations = char.myPhoneSimulatedQQConversations || [];
     simulatedConversations.forEach((conv, idx) => {
@@ -71,7 +109,7 @@
           <div class="name-line">
             <span class="name">${conv.name}</span>
           </div>
-          <div class="last-msg">${conv.lastMessage || '...'}</div>
+          <div class="last-msg"></div>
         </div>
       `;
         item.addEventListener('click', (e) => {
@@ -87,19 +125,29 @@
           <div class="name-line">
             <span class="name">${conv.name}</span>
           </div>
-          <div class="last-msg">${conv.lastMessage || '...'}</div>
+          <div class="last-msg"></div>
         </div>
       `;
-        item.addEventListener('click', () => openMyPhoneConversation(idx));
+        bindMyPhoneRuleRow(item, () => openMyPhoneConversation(idx));
       }
 
       listEl.appendChild(item);
+      const last = conv.messages?.at(-1);
+      const summary = item.querySelector('.last-msg');
+      summary.textContent = conv.lastMessage || '...';
+      if (last || conv.lastMessage && conv.lastMessage !== '暂无消息') {
+        window.RuleViews?.attach(summary, {
+          ...myPhoneRuleConfig(char, 'list', last || conv, renderMyPhoneSimulatedQQ),
+          text: typeof last?.content === 'string' ? last.content : conv.lastMessage,
+          role: last?.role, settings: !last && !isDeleteMode
+        });
+      }
     });
 
     document.getElementById('back-to-myphone-qq-list-btn').onclick = () => switchToMyPhoneScreen('myphone-qq-screen');
   }
 
-  async function openMyPhoneConversation(index) {
+  async function openMyPhoneConversation(index, preserveWindow = false) {
     const openedCharacterId = activeMyPhoneCharacterId;
     const renderVersion = ++myPhoneConversationRenderVersion;
     const char = state.chats[openedCharacterId];
@@ -110,6 +158,8 @@
     myphoneActiveConversationIndex = index;
 
     const messagesEl = document.getElementById('myphone-conversation-messages');
+    const previousScroll = messagesEl.scrollTop;
+    const previousCount = myphoneRenderedCount;
     messagesEl.innerHTML = '';
     messagesEl.dataset.theme = char.settings.theme || 'default';
 
@@ -140,7 +190,7 @@
 
       const allVisibleMessages = char.history.filter(m => !m.isHidden);
       const renderWindow = state.globalSettings.chatRenderWindow || 50;
-      const initialMessages = allVisibleMessages.slice(-renderWindow);
+      const initialMessages = allVisibleMessages.slice(-Math.max(renderWindow, preserveWindow ? previousCount : 0));
       messages = initialMessages;
       myphoneRenderedCount = initialMessages.length;
     } else {
@@ -167,6 +217,7 @@
       messages = conv.messages || [];
     }
 
+    Object.assign(tempChatObject, myPhoneConversationRules(char, index));
     document.getElementById('myphone-conversation-partner-name').textContent = partnerName;
 
     for (const msg of messages) {
@@ -179,7 +230,7 @@
     }
 
     if (renderVersion !== myPhoneConversationRenderVersion || activeMyPhoneCharacterId !== openedCharacterId) return;
-    messagesEl.scrollTop = messagesEl.scrollHeight;
+    messagesEl.scrollTop = preserveWindow ? previousScroll : messagesEl.scrollHeight;
     switchToMyPhoneScreen('myphone-qq-conversation-screen');
   }
 

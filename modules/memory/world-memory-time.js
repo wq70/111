@@ -110,6 +110,51 @@
     return new Date(Number(time)).toLocaleString(language, { timeZone: zone(timeZone), year: 'numeric', month: '2-digit', day: '2-digit',
       ...(dayOnly ? {} : { hour: '2-digit', minute: '2-digit', hour12: false }) });
   }
+  // Keep the original storage keys so existing clocks and backups stay usable.
+  const globalFields = ['year','month','day','hour','minute','base-value','anchor','rate',
+    'paused','paused-at','paused-value','pause-history','enabled'];
+  function globalSnapshot() {
+    return globalFields.map(key => localStorage.getItem('custom-time-' + key));
+  }
+  function saveGlobalClock({ anchorTime, rate, paused }, real = Date.now()) {
+    if (!Number.isFinite(rate) || rate < 0) throw Error('请填写大于或等于 0 的倍率');
+    const old = globalClock(real);
+    const time = anchorTime ?? old.time;
+    const p = parts(time, zone());
+    const values = { ...p, 'base-value':time, anchor:real, rate, paused, enabled:true,
+      'paused-at':null, 'paused-value':null };
+    const start = Number(localStorage.getItem('custom-time-paused-at'));
+    if (paused) {
+      values['paused-at'] = old.paused && start > 0 ? start : real;
+      values['paused-value'] = time;
+    } else if (old.paused && start > 0) {
+      let history;
+      try { history = JSON.parse(localStorage.getItem('custom-time-pause-history')); } catch {}
+      if (!Array.isArray(history)) history = [];
+      history.push({start,end:real});
+      values['pause-history'] = JSON.stringify(history.slice(-100));
+    }
+    const before = globalSnapshot();
+    const undo = [];
+    function restore() {
+      for (const [key,value] of undo.reverse()) {
+        if (value === null) localStorage.removeItem(key);
+        else localStorage.setItem(key,value);
+      }
+    }
+    try {
+      globalFields.forEach((field,i) => {
+        if (!(field in values)) return;
+        const key = 'custom-time-' + field;
+        const value = values[field] === null ? null : String(values[field]);
+        if (value === before[i]) return;
+        if (value === null) localStorage.removeItem(key);
+        else localStorage.setItem(key,value);
+        undo.push([key,before[i]]);
+      });
+    } catch (error) { restore(); throw error; }
+    return restore;
+  }
   function globalClock(real = Date.now()) {
     const timeZone = zone();
     const enabled = localStorage.getItem('custom-time-enabled') === 'true';
@@ -335,7 +380,7 @@
     catch (error) { vm.fragments = before; if (priorBackup) vm.timeShiftBackup = priorBackup; else delete vm.timeShiftBackup; throw error; }
     vm._retrievalCache = { query: '', resultIds: [], timestamp: 0, msgCount: 0 };
   }
-  window.MemoryWorldTime = { defaults, normalize, validateConfig, config, globalConfig, clock, globalClock, customTime, capture, observe, flush,
+  window.MemoryWorldTime = { defaults, normalize, validateConfig, config, globalConfig, clock, globalClock, globalSnapshot, saveGlobalClock, customTime, capture, observe, flush,
     attachDatabase, saveConfig, saveGlobal, zone, parts, localDate, fromLocalDate, format, parseInput, toInput, messageTime,
     label, visible, temporalNote, promptRules, decay, manualData, shiftDates };
   attachDatabase(window.db);

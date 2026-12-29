@@ -1,0 +1,226 @@
+#reading-open-memory {
+  color: var(--accent-color, #0877de);
+  font-family: inherit;
+}
+#memory-open-reading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: none;
+  min-height: 44px;
+  width: 100%;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 12px;
+  font: inherit;
+  font-weight: 500;
+  color: var(--text-primary, #191919);
+  background: var(--secondary-bg, #fff);
+  cursor: pointer;
+}
+#memory-open-reading svg { color: var(--accent-color, #0877de); }
+#memory-open-reading::after, #reading-memory-dialog .rm-row::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border: solid var(--text-secondary, #76767e);
+  border-width: 1.6px 1.6px 0 0;
+  transform: rotate(45deg);
+  margin-right: 3px;
+  opacity: .7;
+}
+#memory-open-reading::after, #rm-manual::after { margin-left: auto; }
+
+#reading-memory-dialog {
+  --rm-line: var(--border-color, #dedee0);
+  --rm-accent: var(--accent-color, #0877de);
+  --rm-note: #64646b;
+  --rm-danger: #bf2c28;
+  --rm-gutter: clamp(14px, 4.5vw, 22px);
+  --rm-height: min(84dvh, 720px);
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(452px, calc(100% - 32px));
+  max-width: none;
+  max-height: var(--rm-height);
+  padding: 0;
+  background: #fff;
+  color: var(--text-primary, #1c1c1e);
+  border: 0;
+  border-radius: 20px;
+  box-shadow: 0 14px 60px #0003;
+  overflow: hidden;
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+#reading-memory-dialog::backdrop { background: rgb(0 0 0 / 37%); }
+#phone-screen.dark-mode #memory-open-reading,
+.ephone-night #reading-memory-dialog,
+#phone-screen.dark-mode #reading-memory-dialog {
+  --rm-note: #b8b8bf;
+  --rm-danger: #ff827d;
+  --rm-line: #3a3a3c;
+  color-scheme: dark;
+  color: #f5f5f7;
+  background: #1c1c1e;
+}
+#reading-memory-dialog [hidden] { display: none !important; }
+#rm-form {
+  display: flex;
+  flex-direction: column;
+  max-height: var(--rm-height);
+  margin: 0;
+}
+#rm-form header, #rm-form footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 12px var(--rm-gutter);
+}
+#rm-form header { border-bottom: 1px solid var(--rm-line); }
+#rm-form header > div { flex: 1; min-width: 0; }
+#rm-form header svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#rm-form h2 { margin: 0; font-size: 19px; font-weight: 650; outline: 0; }
+#rm-form h3 {
+  margin: 20px 0 2px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--rm-note);
+}
+#rm-form p { margin: 10px 0; }
+#rm-form :is(.rm-note, small, #rm-context, #rm-status) { font-size: 13px; color: var(--rm-note); }
+#rm-form #rm-context {
+  margin: 2px 0 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#rm-body {
+  padding: 4px var(--rm-gutter) 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#rm-form :is(input, button, textarea, select) {
+  margin: 0;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  color: inherit;
+  font: inherit;
+}
+#rm-form :is(input, button, textarea, select):focus-visible {
+  outline: 2px solid var(--rm-accent);
+  outline-offset: 2px;
+}
+#rm-form button {
+  color: var(--rm-accent);
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  min-height: 42px;
+  padding: 7px 0;
+  cursor: pointer;
+}
+#rm-form header button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  flex: none;
+}
+#rm-form #rm-back { margin-left: -10px; }
+#rm-form #rm-close { color: var(--rm-note); margin-right: -8px; }
+#rm-form :disabled { cursor: default; opacity: .55; }
+#rm-form :is(.rm-row, .rm-switch, .rm-entry) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: start;
+  color: inherit;
+  min-height: 46px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--rm-line);
+  cursor: pointer;
+}
+#rm-form .rm-row small { margin-left: auto; }
+#rm-form .rm-entry > span { min-width: 0; }
+#rm-form .rm-preview {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: pre-line;
+  margin-top: 4px;
+}
+#rm-form .rm-switch { justify-content: space-between; }
+#rm-form .rm-field { display: grid; gap: 6px; margin: 12px 0; min-width: 0; }
+#rm-form .rm-range { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; }
+#rm-form :is(select, input[type=number], textarea) {
+  width: 100%;
+  height: auto;
+  min-height: 42px;
+  background: transparent;
+  padding: 9px 10px;
+  font-size: 16px;
+  border: 1px solid var(--rm-line);
+  border-radius: 10px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+#rm-form textarea { resize: vertical; }
+#rm-form select { appearance: auto; text-overflow: ellipsis; cursor: pointer; }
+#rm-form option { color: CanvasText; background: Canvas; }
+#rm-form input[type=checkbox] {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  cursor: pointer;
+  accent-color: var(--rm-accent);
+}
+#rm-form .rm-switch input {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 46px;
+  height: 28px;
+  border-radius: 15px;
+  border: 0;
+  padding: 3px;
+  background: #88889160;
+}
+#rm-form .rm-switch input::before {
+  content: "";
+  display: block;
+  width: 22px;
+  height: 22px;
+  background: white;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px #0003;
+}
+#rm-form .rm-switch input:checked { background: var(--rm-accent); }
+#rm-form .rm-switch input:checked::before { transform: translateX(18px); }
+#rm-form footer { border-top: 1px solid var(--rm-line); }
+#rm-form footer:has(#rm-submit[hidden]):has(#rm-status:empty) { display: none; }
+#rm-form #rm-status { margin: 0; flex: 1; overflow-y: auto; max-height: 14dvh; }
+#rm-form #rm-submit {
+  padding: 9px 18px;
+  border-radius: 12px;
+  background: var(--rm-accent);
+  background: color-mix(in srgb, var(--rm-accent) 88%, black);
+  color: white;
+  font-weight: 600;
+}
+.ephone-night #rm-form #rm-submit:not(.rm-danger),
+#phone-screen.dark-mode #rm-form #rm-submit:not(.rm-danger) { background: var(--rm-accent); color: #151517; }
+#rm-form #rm-submit.rm-danger { background: #bb2825; color: #fff; }
+#rm-form button.rm-danger, #rm-form #rm-status.rm-danger { color: var(--rm-danger); }

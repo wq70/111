@@ -609,6 +609,7 @@
   async function executeFinalForward() {
     const blockedIds = new Set(getForwardBlockedChatIds());
     const selectedTargetIds = Array.from(window.forwardSelectedTargetIds).filter(id => !blockedIds.has(id));
+    if (selectedTargetIds.some(id => window.PhoneWorks?.blocked(id))) return;
     if (selectedTargetIds.length === 0) {
       alert("请至少选择一个未屏蔽的接收目标！");
       return;

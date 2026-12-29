@@ -20,6 +20,22 @@
     const message = chat.history[msgIndex];
     if (!message) return;
     activeMessageTimestamp = timestamp;
+    if (window.RuleViews) {
+      const footer = document.querySelector('#message-actions-modal .custom-modal-footer');
+      footer?.querySelector('#message-rule-settings-btn')?.remove();
+      if (footer && (!message.type || ['text', 'offline_text', 'quote_reply'].includes(message.type)) &&
+          !Array.isArray(message.content) && !STICKER_REGEX.test(message.content || '') && message.rrOrigin !== 'external') {
+        const button = document.createElement('button');
+        button.id = 'message-rule-settings-btn';
+        button.type = 'button';
+        button.textContent = '正则设置';
+        button.onclick = () => {
+          hideMessageActions();
+          window.RuleViews.open(chatMessageRuleConfig(chat, message, message.type === 'offline_text' ? 'offline' : 'chat'));
+        };
+        footer.appendChild(button);
+      }
+    }
     const downloadAiVoiceBtn = document.getElementById('download-ai-voice-btn');
     if (downloadAiVoiceBtn) {
       downloadAiVoiceBtn.style.display = message?.type === 'voice_message' && message.role === 'assistant'
@@ -835,6 +851,7 @@
     }
 
     const firstBlock = createMessageEditorBlock(initialContent);
+    firstBlock.querySelector('textarea').dataset.originalMessage = 'true';
     editorContainer.appendChild(firstBlock);
 
 
@@ -914,10 +931,12 @@
 
 
     const blocks = simpleContent !== null ?
-      [simpleContent] :
-      Array.from(document.querySelectorAll('#message-editor-container textarea')).map(ta => ta.value);
+      [{ value: simpleContent, existing: true }] :
+      Array.from(document.querySelectorAll('#message-editor-container textarea'), ta => ({
+        value: ta.value, existing: ta.dataset?.originalMessage === 'true'
+      }));
 
-    for (const rawContent of blocks) {
+    for (const { value: rawContent, existing } of blocks) {
       if (!rawContent.trim()) continue;
 
 
@@ -928,6 +947,10 @@
       const newMessage = {
         role: originalMessage.role,
         senderName: originalMessage.senderName,
+        senderId: originalMessage.senderId,
+        rrOrigin: existing ? originalMessage.rrOrigin : 'user',
+        rrMode: existing ? originalMessage.rrMode : undefined,
+        rrEdited: existing,
         timestamp: originalMessage.timestamp,
         isHidden: originalMessage.isHidden
       };
@@ -971,6 +994,7 @@
             }
             newMessage.quote = {
               timestamp: parsedResult.target_timestamp,
+              role: originalQuotedMsg.role, rrOrigin: originalQuotedMsg.rrOrigin, rrEdited: originalQuotedMsg.rrEdited, rrMode: originalQuotedMsg.rrMode,
               senderName: originalSenderName,
               senderId: originalQuotedMsg.role === 'user' ? 'user' : originalQuotedMsg.senderId,
               content: String(originalQuotedMsg.content || '')
@@ -1197,6 +1221,12 @@
           return;
         }
       }
+      if (existing && originalMessage.content === newMessage.content &&
+          originalMessage.dialogue === newMessage.dialogue && originalMessage.description === newMessage.description &&
+          (originalMessage.type || 'text') === newMessage.type &&
+          originalMessage.quote?.timestamp === newMessage.quote?.timestamp) {
+        newMessage.rrEdited = originalMessage.rrEdited;
+      }
       newMessages.push(newMessage);
     }
 
@@ -1226,6 +1256,9 @@
 
   // ==================== AI响应编辑器（导演模式）====================
 
+  // 心声不写入聊天消息，按原编辑块绑定对应快照，删除或增加其他块不会错位。
+  const thoughtBlockSources = new WeakMap();
+
   function openAiResponseEditor() {
     if (!lastRawAiResponse) {
       alert("还没有可供编辑的AI响应。请先让AI回复一次。");
@@ -1240,8 +1273,11 @@
     const actionObjects = parseAiResponse(lastRawAiResponse);
 
     if (actionObjects && actionObjects.length > 0) {
+      const chat = state.chats[state.activeChatId];
+      const snapshots = chat && !chat.isGroup ? getActiveThoughtHistory(chat) : [];
+      let thoughtIndex = snapshots.length - actionObjects.filter(action => action?.type === 'update_thoughts').length;
 
-      actionObjects.forEach(actionObj => {
+      actionObjects.forEach((actionObj, actionIndex) => {
 
 
         if (typeof actionObj === 'object' && actionObj !== null) {
@@ -1249,6 +1285,11 @@
 
             const formattedJson = JSON.stringify(actionObj, null, 2);
             const block = createAiResponseEditorBlock(formattedJson);
+            block.querySelector('textarea').dataset.responseIndex = String(actionIndex);
+            if (actionObj.type === 'update_thoughts') {
+              const snapshot = snapshots[thoughtIndex++];
+              thoughtBlockSources.set(block.querySelector('textarea'), { original: actionObj, fields: snapshot?.rrThoughtFields });
+            }
             editorContainer.appendChild(block);
           } catch (e) {
 
@@ -1257,6 +1298,7 @@
         } else if (typeof actionObj === 'string') {
 
           const block = createAiResponseEditorBlock(actionObj);
+          block.querySelector('textarea').dataset.responseIndex = String(actionIndex);
           editorContainer.appendChild(block);
           console.warn("在导演模式中发现一个无效的片段 (来自parseAiResponse的文本回退):", actionObj);
         }
@@ -1264,6 +1306,7 @@
     } else {
 
       const block = createAiResponseEditorBlock(lastRawAiResponse);
+      block.querySelector('textarea').dataset.responseIndex = '0';
       editorContainer.appendChild(block);
     }
 
@@ -1385,8 +1428,24 @@
     const editorTextareas = editorContainer.querySelectorAll('textarea');
     const editedRawBlocks = Array.from(editorTextareas).map(ta => ta.value.trim()).filter(Boolean);
     const newMessagesArray = [];
-    for (const rawContent of editedRawBlocks) {
-      try { newMessagesArray.push(JSON.parse(rawContent)); }
+    // 保留每个编辑块原来的来源和设置，删除前一条不能把后一条的来源挪给它。
+    const editSettings = new Map();
+    const thoughtEdits = new Map();
+    for (const textarea of editorTextareas) {
+      const rawContent = textarea.value.trim();
+      if (!rawContent) continue;
+      try {
+        const action = JSON.parse(rawContent);
+        if (action?.type === 'update_thoughts') thoughtEdits.set(action, thoughtBlockSources.get(textarea) || {});
+        const index = textarea.dataset?.responseIndex;
+        const original = index != null && chat.history.find(item => item.timestamp === lastResponseTimestamps[index]);
+        editSettings.set(action, {
+          rrOrigin: original ? original.rrOrigin : index != null ? 'ai' : 'user',
+          rrMode: original?.rrMode,
+          rrEdited: original?.rrEdited || (index != null && rawContent !== textarea.defaultValue?.trim())
+        });
+        newMessagesArray.push(action);
+      }
       catch (error) { console.warn('跳过无法解析的编辑块:', error); }
     }
     // Resolve identities before undoing the previous response. Cancellation keeps it intact.
@@ -1409,7 +1468,7 @@
     if (lastPrivateMessagesSent.length > 0) {
       console.log(`导演剪辑室：正在撤销 ${lastPrivateMessagesSent.length} 条上一轮发送的私信...`);
 
-      const oldPrivateMessages = [...lastPrivateMessagesSent];
+      const oldPrivateMessages = lastPrivateMessagesSent.map(ref => ({ ...ref }));
       oldMessageTimestampProvider = oldPrivateMessages.values();
 
       const chatIdsToUndo = [...new Set(oldPrivateMessages.map(ref => ref.chatId))];
@@ -1424,6 +1483,8 @@
       for (const msgRef of oldPrivateMessages) {
         const chat = chatsToUpdate.get(msgRef.chatId);
         if (chat) {
+          const original = chat.history.find(msg => msg.timestamp === msgRef.timestamp);
+          if (original) msgRef.settings = { rrOrigin: original.rrOrigin, rrMode: original.rrMode, rrEdited: original.rrEdited };
           chat.history = chat.history.filter(msg => msg.timestamp !== msgRef.timestamp);
         }
       }
@@ -1466,6 +1527,7 @@
 
       let aiMessage = null;
       const baseMessage = {
+        ...editSettings.get(msgData),
         role: 'assistant',
         senderName: msgData.name || chat.originalName,
         senderId: msgData.actorId || null,
@@ -1534,6 +1596,7 @@
               if (!chat.simulatedTaobaoHistory.purchases) chat.simulatedTaobaoHistory.purchases = [];
 
               chat.simulatedTaobaoHistory.purchases.unshift({
+                  ...editSettings.get(msgData),
                 itemName: itemName,
                 price: price,
                 status: '已签收',
@@ -1589,6 +1652,10 @@
                   messageTimestamp++;
 
                 const privateMessage = {
+                  ...editSettings.get(msgData),
+                  ...(oldMsgRef?.chatId === privateChat.id && oldMsgRef.settings ? {
+                    ...oldMsgRef.settings, rrEdited: oldMsgRef.settings.rrEdited || editSettings.get(msgData).rrEdited
+                  } : {}),
                   role: 'assistant',
                   senderName: senderOriginalName,
                 senderId: msgData.actorId,
@@ -1656,6 +1723,7 @@
               if (!contentString || !contentString.trim()) continue;
 
               const groupMessage = {
+                ...editSettings.get(msgData),
                 role: 'assistant',
                 senderName: senderOriginalName,
                 senderId: msgData.actorId,
@@ -1924,7 +1992,7 @@
           continue;
         }
         case 'update_thoughts': {
-          if (!chat.isGroup) recordResponseThoughts(chat, msgData);
+          if (!chat.isGroup) recordResponseThoughts(chat, msgData, thoughtEdits.get(msgData));
           continue;
         }
         case 'quote_reply': { // 这是在 saveEditedAiResponse() 函数中的
@@ -1972,6 +2040,7 @@
 
             quoteContext = {
               timestamp: originalMessage.timestamp,
+              role: originalMessage.role, rrOrigin: originalMessage.rrOrigin, rrEdited: originalMessage.rrEdited, rrMode: originalMessage.rrMode,
               senderName: quotedSenderDisplayName, // 使用修复后的昵称
               senderId: originalMessage.role === 'user' ? 'user' : originalMessage.senderId,
               content: String(originalMessage.content || '') // 确保内容是字符串

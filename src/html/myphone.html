@@ -7,7 +7,11 @@
     <!-- MY Phone 主屏幕 -->
     <div id="myphone-screen" class="screen">
       <div id="myphone-home-screen" class="char-screen active">
-        <div style="height: 50px;"></div>
+        <div class="pw-nav">
+          <button onclick="PhoneWorks.feed()">共享内容</button>
+          <button data-pw-app="receipts" onclick="PhoneWorks.receipts('mine')">购物小票</button>
+          <button id="pw-legacy" onclick="PhoneWorks.legacy()">原有记录</button>
+        </div>
 
         <div id="myphone-pages-container">
           <div id="myphone-pages">

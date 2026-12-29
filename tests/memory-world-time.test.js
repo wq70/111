@@ -300,7 +300,10 @@ test('现有 UI 入口和配置保留，新规则两处可达、默认收起且�
   const settings = f.manager.renderSettingsPanel(f.chat);
   for (const id of ['vm-auto-interval', 'vm-extraction-batch', 'vm-extraction-batch-size', 'vm-extraction-detail', 'vm-custom-prompt', 'vm-topn', 'vm-save-settings-btn']) assert.ok(settings.includes(`id="${id}"`));
   const html = f.context.window.MemoryWorldTimeUI.render(f.chat);
-  for (const attribute of ['data-memory-time="linked"', 'data-memory-time="scope"', 'data-memory-clock-apply', 'data-memory-time-new-timeline', 'data-memory-time-save-global']) assert.ok(html.includes(attribute));
+  for (const attribute of ['data-memory-time="linked"', 'data-memory-time="scope"', 'data-memory-time-new-timeline', 'data-memory-time-save-global']) assert.ok(html.includes(attribute));
+  const template = read('src/html/chat-settings-extra.html');
+  assert.ok(template.includes('id="world-clock-editor"') && template.includes('data-clock-action="apply"'));
+  assert.ok(!html.includes('data-memory-clock-apply'));
   assert.ok(html.includes('data-memory-time-advanced hidden'));
   assert.ok(read('src/html/chat-settings-extra.html').includes('memory-time-settings-host'));
   assert.ok(read('src/js-bundles/event-bindings-a/console-and-worldbook-editor.jsfrag').includes('MemoryWorldTimeUI?.mount(chat)'));
@@ -321,16 +324,19 @@ test('世界时间设置的倍率应用、暂停和恢复保持精确锚点；�
     return nodes.get(id);
   };
   f.context.setInterval = () => 1; f.context.clearInterval = () => {};
+  f.context.document.querySelectorAll = () => [];
   vm.runInContext(read('js/time-system.js'), f.context);
   const before = f.e.globalClock().time;
   f.context.window.TimeAwareness.setClockRate(2);
   assert.equal(f.e.globalClock().time, before);
   f.tick(60000); assert.equal(f.e.globalClock().time, before + 120000);
-  nodes.get('custom-time-pause-btn').click();
+  f.e.saveGlobalClock({rate:2,paused:true});
   const paused = f.e.globalClock().time;
   f.tick(3600000); assert.equal(f.e.globalClock().time, paused);
-  nodes.get('custom-time-pause-btn').click();
+  f.e.saveGlobalClock({rate:2,paused:false});
   assert.equal(f.e.globalClock().time, paused);
+  assert.equal(f.context.window.TimeAwareness.getPausedDurationBetween(f.now()-3600000,f.now(),f.chat),3600000);
+  assert.equal(f.context.window.TimeAwareness.getPausedDurationBetween(f.now()-3600000,f.now(),{ settings:{memoryTime:{clockMode:'real'}} }),0);
   f.tick(60000); assert.equal(f.e.globalClock().time, paused + 120000);
   f.chat.settings.memoryTime = { inherit: false, clockMode: 'independent', clock: { anchorTime: paused, anchorReal: f.now(),
     timeZone: 'UTC', paused: true, pausedAt: f.now() - 60000, pauseHistory: [], rate: 1 } };

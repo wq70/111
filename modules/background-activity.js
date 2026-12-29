@@ -173,6 +173,7 @@
                 if (post) {
                   if (!post.comments) post.comments = [];
                   post.comments.push({
+                    rrOrigin: 'ai',
                     ...window.CharacterIdentity.commentFields(action),
                     commenterName: npc.name,
                     text: action.commentText,
@@ -187,6 +188,7 @@
               } else if (action.type === 'qzone_post') {
 
                 const newPost = {
+                  rrOrigin: 'ai',
                   type: action.postType || 'shuoshuo',
                   content: action.content,
                   timestamp: Date.now(),

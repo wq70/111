@@ -124,6 +124,7 @@
       post.hiddenContent = '';
     }
 
+    post.rrEdited = true;
     await db.qzonePosts.put(post);
     await renderQzonePosts();
     await showCustomAlert('成功', '动态已更新！');
@@ -754,7 +755,7 @@
             </div>
         `;
     } else if (message.type === 'waimai_order') {
-
+      const greeting = typeof message.greeting === 'string' ? message.greeting.trim() : '';
       let senderDisplayName;
       let recipientDisplayName;
 
@@ -783,6 +784,7 @@
                 <strong>接收方:</strong> ${recipientDisplayName}<br>
                 <strong>商品:</strong> ${message.productInfo}<br>
                 <strong>金额:</strong> ¥${Number(message.amount).toFixed(2)}
+                ${greeting ? `<br><strong>留言:</strong> <span class="waimai-greeting">${escapeHTML(greeting)}</span>` : ''}
             </div>
         `;
     }

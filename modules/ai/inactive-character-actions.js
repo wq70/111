@@ -277,7 +277,7 @@ ${linkedContents}
         const timeAgo = item.latestTimestamp > 0 ? ` (最后互动于 ${formatTimeAgo(item.latestTimestamp)})` : '';
         linkedMemoryContext += `\n## --- 来自${prefix}"${linkedChat.name}"的参考记忆${timeAgo} ---\n`;
 
-        const recentHistory = linkedChat.history.slice(-memoryCount);
+        const recentHistory = await window.QzoneNotices.forHistory(linkedChat, linkedChat.history.slice(-memoryCount), chat);
         const filteredHistory = recentHistory.filter(msg => !String(msg.content).includes('已被用户删除'));
 
         if (filteredHistory.length > 0) {
@@ -454,7 +454,7 @@ ${qzoneOnly ? '' : `-   **发送表情**: '[{"type": "sticker", "meaning": "表�
 ` : '';
 
 
-    const assistantPhotoPrompt = !qzoneOnly && window.CharacterImageReferences?.assistantPhotoPrompt(chat);
+    const assistantPhotoPrompt = !qzoneOnly && window.CharacterImageReferences?.assistantPhotoPrompt(chat, {background: true});
     let systemPrompt = `
         # 你的任务
         你正在扮演角色"${chat.originalName}"（你的本名）。现在你有机会【主动】做点什么，来表现你的个性和独立生活。这是一个秘密的、后台的独立行动。
@@ -515,7 +515,7 @@ ${qzoneOnly ? '' : `
         -   **打视频**: '[{"type": "initiate_video_call"}]'
         -   **打语音**: '[{"type": "initiate_voice_call"}]'
         -   **更换头像**: '{"type": "change_avatar", "name": "头像名"}' (头像名必须从下面的"可用头像列表"中选择)
-${assistantPhotoPrompt ? '-   **发照片**: `{"type":"ai_image","description":"画面描述"}`' + assistantPhotoPrompt : ''}
+${assistantPhotoPrompt || ''}
 `}
         -   **删除动态**: '{"type": "qzone_delete_post", "postId": (要删除的、你自己的动态ID)}'
 ${qzoneOnly ? '' : `
@@ -658,6 +658,7 @@ ${qzoneOnly ? '' : `
 
         let aiMessage = null;
         const baseMessage = {
+          rrOrigin: 'ai',
           role: 'assistant',
           senderName: chat.originalName,
           senderId: chat.id,
@@ -772,6 +773,7 @@ ${qzoneOnly ? '' : `
             break;
           case 'qzone_post':
             const newPost = {
+              rrOrigin: 'ai',
               type: action.postType || 'shuoshuo',
               content: action.content || '',
               publicText: action.publicText || '',
@@ -792,6 +794,7 @@ ${qzoneOnly ? '' : `
             const originalPost = await db.qzonePosts.get(parseInt(action.postId));
             if (originalPost) {
               const newRepost = {
+                rrOrigin: 'ai',
                 type: 'repost',
                 timestamp: Date.now(),
                 authorId: chatId,
@@ -834,6 +837,7 @@ ${qzoneOnly ? '' : `
               }
 
               const createCommentObject = (text, meaning = null, replyTo = null) => ({
+                rrOrigin: 'ai',
                 ...window.CharacterIdentity.commentFields(action),
                 commenterName,
                 text: processMentions(text, chat),
@@ -890,6 +894,7 @@ ${qzoneOnly ? '' : `
             }
             break;
           case 'view_myphone': {
+            if (!chat.isGroup && window.PhoneWorks && await PhoneWorks.onView(chat, action.apps, true)) continue;
             // 后台活动中角色主动窥屏
             if (!chat.isGroup && action.apps) {
               let appsToView = Array.isArray(action.apps) ? action.apps : [action.apps];
@@ -928,7 +933,7 @@ ${qzoneOnly ? '' : `
                   case 'taobao': {
                     const taobaoData = chat.myPhoneTaobaoHistory || [];
                     if (taobaoData.length > 0) {
-                      const taobaoSummary = taobaoData.slice(0, 5).map(order => `- ${order.productName}: ¥${order.price} (${order.status})`).join('\n');
+                      const taobaoSummary = taobaoData.slice(0, 5).map(order => `- ${order.productName || order.name}: ¥${order.price} (${order.status})`).join('\n');
                       viewResults.push(`**淘宝订单** (共${taobaoData.length}个订单):\n${taobaoSummary}`);
                     } else {
                       viewResults.push(`**淘宝订单**: 空的`);

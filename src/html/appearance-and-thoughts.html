@@ -476,6 +476,10 @@
                  </div>
             </div>
             
+            <div class="beauty-actions" data-beauty-type="global_css">
+                <button type="button" data-beauty="import">导入美化</button>
+                <button type="button" data-beauty="manage">管理美化</button>
+            </div>
             <!-- 自定义 CSS -->
             <div class="settings-item-block">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
@@ -503,6 +507,52 @@
         </div>
       </div>
     </div>
+    <dialog id="beauty-manager" aria-labelledby="beauty-title">
+      <div class="bm-header">
+        <button type="button" data-bm="back">返回</button>
+        <h2 id="beauty-title">管理美化</h2>
+        <button type="button" data-bm="close">关闭</button>
+      </div>
+      <section data-panel="list">
+        <input type="search" aria-label="搜索美化名称" placeholder="搜索美化名称" autocomplete="off">
+        <label class="bm-setting">先预览再应用<input type="checkbox" role="switch" checked></label>
+        <div class="bm-toolbar">
+          <button type="button" data-bm="import">导入美化</button>
+          <label hidden><input type="checkbox" data-bm="all"> 全选当前结果</label>
+          <button type="button" data-bm="batch">批量管理</button>
+        </div>
+        <div class="bm-list" aria-label="已保存的美化"></div>
+        <button type="button" class="bm-danger" data-bm="delete" hidden>删除所选</button>
+      </section>
+      <section data-panel="rename" hidden>
+        <form>
+          <label>美化名称<input type="text" required autocomplete="off"></label>
+          <button type="submit" class="bm-primary">保存名称</button>
+        </form>
+      </section>
+      <section data-panel="confirm" hidden>
+        <p></p>
+        <div class="bm-details"></div>
+        <button type="button" data-bm="confirm" class="bm-danger">确认删除</button>
+      </section>
+      <section data-panel="result" hidden>
+        <p></p>
+        <div class="bm-details"></div>
+        <button type="button" data-bm="choose" class="bm-primary">选择美化应用</button>
+        <button type="button" data-bm="done">仅保存</button>
+      </section>
+      <section data-panel="preview" hidden>
+        <div class="bm-tabs" role="group" aria-label="切换预览页面">
+          <button type="button" data-view="home">桌面</button>
+          <button type="button" data-view="list">聊天列表</button>
+          <button type="button" data-view="chat">聊天窗口</button>
+        </div>
+        <div class="bm-viewport"></div>
+        <button type="button" class="bm-primary" data-bm="apply">应用</button>
+      </section>
+      <p class="bm-status" role="status" hidden></p>
+      <input type="file" multiple hidden aria-label="选择美化文件">
+    </dialog>
     <div id="browser-screen" class="screen">
       <div class="header"> <span class="back-btn" id="browser-back-btn">‹</span> <span id="browser-title"></span> <span style="width: 30px;"></span> </div>
       <div id="browser-content" class="list-container"> </div>

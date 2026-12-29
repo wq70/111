@@ -486,23 +486,27 @@
     localStorage.setItem('openai-image-settings', JSON.stringify(settings));
   }
 
-  function getOpenAIImageGenerationsUrl(endpoint) {
-    const normalized = String(endpoint || 'https://api.openai.com').trim().replace(/\/+$/, '');
-    if (/\/images\/generations$/i.test(normalized)) return normalized;
-    return /\/v1$/i.test(normalized)
-      ? `${normalized}/images/generations`
-      : `${normalized}/v1/images/generations`;
-  }
-
-  function getOpenAIImageEditsUrl(endpoint) {
-    const url = new URL(String(endpoint || 'https://api.openai.com').trim());
-    url.pathname = url.pathname.replace(/\/+$/, '');
-    if (!/\/images\/edits$/i.test(url.pathname)) {
-      url.pathname = new URL(getOpenAIImageGenerationsUrl(url.origin + url.pathname)).pathname
-        .replace(/\/generations$/i, '/edits');
+  function getOpenAIImageUrl(endpoint, operation) {
+    // 普通生图沿用浏览器对相对地址的处理，发送参考图仍要求完整地址。
+    const base = operation === 'generations' ? globalThis.document?.baseURI : undefined;
+    const url = new URL(String(endpoint || 'https://api.openai.com').trim(), base);
+    const path = url.pathname.replace(/\/+$/, '');
+    // 同一个设置供普通生图和参考图共用。填了完整地址时只替换最后一段。
+    if (/\/images\/(?:edits|generations)$/i.test(path)) {
+      url.pathname = path.replace(/[^/]+$/, operation);
+    } else {
+      url.pathname = path + (/\/v1$/i.test(path) ? '' : '/v1') + '/images/' + operation;
     }
     url.hash = '';
     return url.href;
+  }
+
+  function getOpenAIImageGenerationsUrl(endpoint) {
+    return getOpenAIImageUrl(endpoint, 'generations');
+  }
+
+  function getOpenAIImageEditsUrl(endpoint) {
+    return getOpenAIImageUrl(endpoint, 'edits');
   }
 
   function getOpenAIImageMimeType(outputFormat) {

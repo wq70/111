@@ -1532,6 +1532,7 @@ ${memories}`;
       delete fragment.displayText;
       fragment.importance = Math.max(...sources.map(source => Number(source.importance) || 5));
       fragment.emotionalWeight = Math.max(...sources.map(source => Number(source.emotionalWeight) || 3));
+      if (sources.some(source => source.revisionBatch !== fragment.revisionBatch)) delete fragment.revisionBatch;
       fragment.sourceMessageKeys = this._normalizeTags(sources.flatMap(source => source.sourceMessageKeys || []));
       const evidence = sources.flatMap(source => source.sourceEvidence || []);
       fragment.sourceEvidence = [...new Map(evidence.map(item => [JSON.stringify(item), item])).values()];

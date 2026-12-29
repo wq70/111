@@ -142,6 +142,7 @@ ${recentHistoryWithUser}
 
 
       chat.diary = simulatedDiaries.map(entry => ({
+        rrOrigin: 'ai',
         id: Date.now() + Math.random(),
         title: entry.title,
         content: entry.content,
@@ -272,6 +273,7 @@ ${recentHistoryWithUser}
       if (!chat.diary) chat.diary = [];
 
       chat.diary.push({
+        rrOrigin: 'ai',
         id: Date.now(),
         title: newDiaryEntry.title,
         content: newDiaryEntry.content,
@@ -324,13 +326,31 @@ ${recentHistoryWithUser}
             </div>
         `;
 
-      item.addEventListener('click', () => viewDiary(entry.id));
+      charRuleField(item.querySelector('.cphone-item-title'), char, 'diary', entry, 'title');
+      item.addEventListener('click', event => {
+        if (!event.target.closest('summary, a, button')) viewDiary(entry.id);
+      });
       addLongPressListener(item, () => deleteDiary(entry.id));
       listEl.appendChild(item);
     });
   }
 
 
+
+  function renderCharDiaryDetail(char, entry) {
+    const titleEl = document.getElementById('char-diary-detail-title');
+    const contentEl = document.getElementById('char-diary-detail-content');
+    titleEl.textContent = entry.title;
+    contentEl.innerHTML = parseMarkdown(entry.content)
+      .split('\n')
+      .map(p => `<p>${p || '&nbsp;'}</p>`)
+      .join('');
+    charRuleField(titleEl, char, 'diary', entry, 'title');
+    charRuleField(contentEl, char, 'diary', entry, 'content', () => {
+      renderCharDiaryList();
+      if (activeDiaryForViewing === entry) renderCharDiaryDetail(char, entry);
+    });
+  }
 
   async function viewDiary(diaryId) {
     const char = state.chats[activeCharacterId];
@@ -341,16 +361,8 @@ ${recentHistoryWithUser}
 
       activeDiaryForViewing = entry;
 
-      const titleEl = document.getElementById('char-diary-detail-title');
-      const contentEl = document.getElementById('char-diary-detail-content');
       const favBtn = document.getElementById('favorite-diary-btn');
-
-      titleEl.textContent = entry.title;
-      const formattedContent = parseMarkdown(entry.content)
-        .split('\n')
-        .map(p => `<p>${p || '&nbsp;'}</p>`)
-        .join('');
-      contentEl.innerHTML = formattedContent;
+      renderCharDiaryDetail(char, entry);
 
 
       const existingFavorite = await db.favorites.where({
@@ -507,17 +519,13 @@ ${recentHistoryWithUser}
       const entryIndex = char.diary.findIndex(d => d.id === diary.id);
       if (entryIndex === -1) return;
 
+      if (diary.title !== newTitle || diary.content !== newContent) char.diary[entryIndex].rrEdited = true;
       char.diary[entryIndex].title = newTitle;
       char.diary[entryIndex].content = newContent;
       await db.chats.put(char);
 
       activeDiaryForViewing = char.diary[entryIndex];
-      document.getElementById('char-diary-detail-title').textContent = newTitle;
-      const formattedContent = parseMarkdown(newContent)
-        .split('\n')
-        .map(p => `<p>${p || '&nbsp;'}</p>`)
-        .join('');
-      document.getElementById('char-diary-detail-content').innerHTML = formattedContent;
+      renderCharDiaryDetail(char, activeDiaryForViewing);
 
       renderCharDiaryList();
       hideCustomModal();

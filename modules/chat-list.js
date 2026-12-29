@@ -439,6 +439,22 @@
             </div>
         `;
 
+      const previewText = lastMsgObj.type === 'offline_text' && !lastMsgObj.content
+        ? [lastMsgObj.dialogue, lastMsgObj.description].filter(Boolean).join(' ') : lastMsgObj.content;
+      if (window.RuleViews && (chat.isGroup || !['pending_user_approval', 'blocked_by_ai'].includes(chat.relationship?.status)) &&
+          (!lastMsgObj.type || ['text', 'offline_text', 'quote_reply'].includes(lastMsgObj.type)) &&
+          typeof previewText === 'string' && !STICKER_REGEX.test(previewText)) {
+        // 在完整正文上匹配，避免截取前 20 字后破坏卡片。未命中时保留原预览或在线状态。
+        const preview = item.querySelector('.last-msg');
+        if (chat.isGroup && lastMsgObj.senderName) {
+          const body = document.createElement('span');
+          body.textContent = String(lastMsgObj.content || '...').substring(0, 20);
+          preview.replaceChildren(getDisplayNameInGroup(chat, lastMsgObj.senderName) + ': ', body);
+          window.RuleViews.attach(body, chatMessageRuleConfig(chat, lastMsgObj, 'list', previewText));
+        } else {
+          window.RuleViews.attach(preview, chatMessageRuleConfig(chat, lastMsgObj, 'list', previewText));
+        }
+      }
       if (window.CharacterBond) window.CharacterBond.decorateChatListItem(item, chat);
 
       const unreadCount = chat.unreadCount || 0;
@@ -462,7 +478,7 @@
 
       // 点击聊天列表项进入聊天
       item.addEventListener('click', (e) => {
-        // 如果点击在头像上双击区域，避免阻碍
+        if (e.target.closest('.rr-rich summary, .rr-rich a, .rr-rich button')) return;
         openChat(chat.id);
       });
 

@@ -355,6 +355,7 @@ function renderLongTermMemoryList() {
     }
   }
 
+  memoryCache = [];
   if (memoriesToDisplay.length === 0) {
     container.innerHTML = '<p style="text-align:center; color: var(--text-secondary); margin-top: 50px;">这里还没有任何长期记忆。</p>';
     return;
@@ -432,8 +433,9 @@ function loadMoreMemories() {
                       </button>
                   </div>
               </div>
-              <div class="fav-card-content" style="margin-top: 5px;">${memory.content.replace(/\n/g, '<br>')}</div>
+              <div class="fav-card-content" style="margin-top: 5px;">${window.MemoryRevisionUI.escape(memory.content).replace(/\n/g, '<br>')}</div>
           `;
+      window.MemoryRevisionUI.attachDiary(item, memory);
       fragment.appendChild(item);
     });
 
@@ -509,16 +511,11 @@ async function handleEditMemory(authorChatId, memoryTimestamp, normalMemoryId = 
 }
 
 async function handleDeleteMemory(authorChatId, memoryTimestamp, normalMemoryId = null) {
-  const confirmed = await showCustomConfirm('确认删除', '确定要删除这条长期记忆吗？', {
-    confirmButtonClass: 'btn-danger'
-  });
-  if (confirmed) {
-    const authorChat = state.chats[authorChatId];
-    if (!authorChat || !authorChat.longTermMemory) return;
-    authorChat.longTermMemory = authorChat.longTermMemory.filter(m => normalMemoryId ? m.normalMemoryId !== normalMemoryId : m.timestamp !== memoryTimestamp);
-    await db.chats.put(authorChat);
-    renderLongTermMemoryList();
-  }
+  const authorChat = state.chats[authorChatId];
+  if (!authorChat) return;
+  const row = window.MemoryRevisions.active(authorChat, 'diary').find(r => normalMemoryId
+    ? r.slot === normalMemoryId : r.data.timestamp === memoryTimestamp);
+  if (row) await window.MemoryRevisionUI.remove(authorChat, 'diary', [{ id: row.slot }]);
 }
 
 

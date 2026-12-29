@@ -68,6 +68,22 @@
 
 
 
+  function renderCharMemoDetail(char, memo) {
+    const titleEl = document.getElementById('char-memo-detail-title');
+    const contentEl = document.getElementById('char-memo-detail-content');
+    const text = typeof memo.content === 'string' ? memo.content :
+      (typeof memo.content?.content === 'string' ? memo.content.content : '');
+    titleEl.textContent = memo.title;
+    // 原复制按钮读取 value，卡片等展示内容仅写入节点内部。
+    contentEl.value = text;
+    contentEl.textContent = text;
+    charRuleField(titleEl, char, 'memo', memo, 'title');
+    charRuleField(contentEl, char, 'memo', memo, 'content', () => {
+      if (activeMemoForViewing === memo) renderCharMemoDetail(char, memo);
+      return renderCharMemoList();
+    }, text);
+  }
+
   async function viewMemo(memoId) {
     const char = state.chats[activeCharacterId];
     if (!char || !char.memos) return;
@@ -77,12 +93,8 @@
 
       activeMemoForViewing = memo;
 
-      const titleEl = document.getElementById('char-memo-detail-title');
-      const contentEl = document.getElementById('char-memo-detail-content');
       const favBtn = document.getElementById('favorite-memo-btn');
-
-      if (titleEl) titleEl.textContent = memo.title;
-      if (contentEl) contentEl.value = typeof memo.content === 'string' ? memo.content : (typeof memo.content?.content === 'string' ? memo.content.content : '');
+      renderCharMemoDetail(char, memo);
 
 
       const existingFavorite = await db.favorites.where({
@@ -146,7 +158,11 @@
             </div>
         `;
 
-      item.addEventListener('click', () => viewMemo(memo.id));
+      charRuleField(item.querySelector('.cphone-item-title'), char, 'memo', memo, 'title');
+      charRuleField(item.querySelector('.cphone-item-preview'), char, 'memo', memo, 'content', null, previewText);
+      item.addEventListener('click', event => {
+        if (!event.target.closest('summary, a, button')) viewMemo(memo.id);
+      });
       addLongPressListener(item, () => deleteMemo(memo.id));
       listEl.appendChild(item);
     });
@@ -187,10 +203,14 @@
 
     if (editingMemoId) {
       const memo = char.memos.find(m => m.id === editingMemoId);
-      if (memo) memo.content = content;
+      if (memo && memo.content !== content) {
+        memo.rrEdited = true;
+        memo.content = content;
+      }
     } else {
       const memo = {
         id: Date.now(),
+        rrOrigin: 'user',
         content: content
       };
       if (isMemoObject) memo.title = memoData.title;

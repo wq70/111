@@ -10,7 +10,7 @@ function fixture() {
   const other = {id:'b',name:'乙',settings:{},history:[]};
   const window = {state:{chats:{a:chat,b:other}}};
   const context = vm.createContext({window, structuredClone,localStorage:{
-    getItem:key=>storage.get(key) ?? null, setItem:(key,value)=>storage.set(key,value)
+    getItem:key=>storage.get(key) ?? null, setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)
   }});
   for(const name of ['world-memory-time','story-time']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname,'../modules/memory/'+name+'.js'),'utf8'),context);
@@ -102,4 +102,107 @@ test('写入中断时同步撤回已经写入的情侣记录，保持原聊天�
   assert.equal(storage.get('coupleDiaries_a'),original);
   assert.equal(storage.get('coupleDiaries_b'),original);
   assert.equal(chat.settings.memoryTime,undefined);
+});
+
+function globalFixture() {
+  const f = fixture();
+  const {window,chat,other,real,world,storage,story} = f;
+  const engine = window.MemoryWorldTime;
+  const isolated = window.state.chats.c = {id:'c',name:'丙',settings:{memoryTime:{clockMode:'real'}},history:[]};
+  const own = window.state.chats.d = {id:'d',name:'丁',settings:{memoryTime:{clockMode:'independent',
+    clock:{anchorTime:+real,anchorReal:Date.now(),rate:1,paused:true}}},history:[]};
+  other.settings.memoryTime = {inherit:false,clockMode:'global',linked:false,clock:{anchorTime:147}};
+  const settings = JSON.stringify([chat.settings,other.settings,isolated.settings,own.settings]);
+  const all = [chat,other,isolated,own];
+  for (const item of all) item.history.push({timestamp:+real,content:item.name});
+  const spaces = all.map(item=>({charId:item.id,createdAt:+real}));
+  storage.set('coupleSpaces',JSON.stringify(spaces));
+  const ledger = all.map(item=>({id:item.id,chatId:item.id,amount:17,timestamp:+real}));
+  const writes = new Map();
+  window.db = {
+    userTransactions:{
+      filter:fn=>({toArray:async()=>structuredClone(ledger.filter(fn))}),
+      get:async id=>ledger.find(b=>b.id===id),
+      update:async (id,patch)=>Object.assign(ledger.find(b=>b.id===id),patch)
+    },
+    chats:{update:async(id,fields)=>{writes.set(id,fields);return 1;}},
+    transaction:async(mode,chats,bills,fn)=>fn()
+  };
+  const update = {anchorTime:+world,rate:0,paused:false};
+  const save = ()=>story.changeGlobal(chat,update);
+  window.StoryTimeDialog = {choose:async(_chat,_rows,_target,_enabled,shared)=>{
+    assert.deepEqual(Array.from(shared.chats,c=>c.id),['a','b']);
+    await shared.rowsFor([chat]);
+    const rows = await shared.rowsFor(shared.chats);
+    assert.equal(rows.filter(row=>row.group==='couple').length,2);
+    return {groups:['messages','couple','wallet'],dateMode:'fixed',timeMode:'fixed',chatIds:['a','b']};
+  }};
+  return {...f,engine,isolated,own,ledger,writes,settings,save,all};
+}
+
+test('全局时钟只写一份，多角色共用的情侣空间和账单逐项转换，保留原有独立设置',async()=>{
+  const {engine,storage,story,ledger,writes,settings,save,all,real,world} = globalFixture();
+  assert.equal(await save(),true);
+  assert.equal(engine.globalClock().time,+world);
+  assert.deepEqual([...writes.keys()],['a','b']);
+  assert.equal(JSON.stringify(all.map(c=>c.settings)),settings);
+  const spaces = JSON.parse(storage.get('coupleSpaces'));
+  all.forEach((item,index)=>{
+    const expected = index<2 ? +world : +real;
+    assert.equal(spaces[index].createdAt,expected);
+    assert.equal(ledger[index].storyTime??ledger[index].timestamp,expected);
+    assert.equal(ledger[index].amount,17);
+    assert.equal(story.message(item.history[0]),expected);
+    assert.equal(item.history[0].timestamp,+real);
+  });
+});
+
+test('取消全局设置和直接保存新时钟均不读取其他聊天的历史和账单',async()=>{
+  const {window,engine,storage,save,all} = globalFixture();
+  const histories = JSON.stringify(all);
+  const initial = [...storage];
+  window.db.userTransactions.filter=()=>{ throw Error('不应读取账单'); };
+  window.db.transaction=()=>{ throw Error('不应保存聊天'); };
+  window.StoryTimeDialog.choose=async()=>null;
+  assert.equal(await save(),false);
+  assert.deepEqual([...storage],initial);
+  window.StoryTimeDialog.choose=async()=>({groups:[],chatIds:[]});
+  assert.equal(await save(),true);
+  assert.equal(engine.globalClock().enabled,true);
+  assert.equal(JSON.stringify(all),histories);
+});
+
+test('多角色一起保存时中断，恢复原全局暂停状态、倍率、情侣空间和聊天记录',async()=>{
+  const {window,engine,storage,save,all,real,world} = globalFixture();
+  engine.saveGlobalClock({anchorTime:+real,rate:3,paused:true});
+  const histories = JSON.stringify(all);
+  const initial = Object.fromEntries(storage);
+  window.db.transaction=async(mode,chats,bills,fn)=>{
+    await fn();
+    assert.equal(engine.globalClock().time,+world);
+    assert.notEqual(storage.get('coupleSpaces'),initial.coupleSpaces);
+    throw Error('模拟提交失败');
+  };
+  await assert.rejects(save(),/模拟提交失败/);
+  assert.deepEqual(Object.fromEntries(storage),initial);
+  assert.equal(JSON.stringify(all),histories);
+});
+
+test('选择历史期间有新消息、时钟变化或聊天退出全局时，阻止旧选择覆盖新内容',async()=>{
+  for (const kind of ['message','clock','mode']) {
+    const {window,other,engine,storage,save,writes} = globalFixture();
+    const choose = window.StoryTimeDialog.choose;
+    const before = storage.get('coupleSpaces');
+    window.StoryTimeDialog.choose=async(...args)=>{
+      const options=await choose(...args);
+      if (kind==='message') other.history.push({timestamp:Date.now(),content:'新消息'});
+      if (kind==='clock') engine.saveGlobalClock({rate:4,paused:true});
+      if (kind==='mode') other.settings.memoryTime.clockMode='real';
+      return options;
+    };
+    await assert.rejects(save(),/变化/);
+    assert.equal(writes.size,0);
+    assert.equal(storage.get('coupleSpaces'),before);
+    if (kind==='clock') assert.equal(engine.globalClock().rate,4);
+  }
 });

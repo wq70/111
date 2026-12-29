@@ -559,7 +559,7 @@
             const time = msg.timestamp ? new Date(msg.timestamp).toLocaleString() : '';
             let exportContent = msg.content;
             if (typeof exportContent === 'string' && window.applyRenderingRulesForStage) {
-              const result = await window.applyRenderingRulesForStage(exportContent, chat.id, { messageId: msg.id ?? msg.timestamp, timestamp: msg.timestamp, role: msg.role, type: msg.type, field: 'content', isGroup: !!chat.isGroup }, 'export');
+              const result = await window.applyRenderingRulesForStage(exportContent, chat.id, { ...window.RuleViews?.messageMeta(msg, chat.id), messageId: msg.id ?? msg.timestamp, timestamp: msg.timestamp, role: msg.role, type: msg.type, field: 'content', isGroup: !!chat.isGroup }, 'export');
               exportContent = result.content;
             }
             txtContent += `${role} [${time}]\n${exportContent}\n\n`;

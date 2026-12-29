@@ -2,6 +2,7 @@
 
   async function loadCssPresetsDropdown() {
     const selectEl = document.getElementById('css-preset-select');
+    selectEl.dataset.lastApplied = '';
     selectEl.innerHTML = '<option value="">-- 选择一个预设 --</option>';
 
     const presets = await db.appearancePresets.where('type').equals('global_css').toArray();
@@ -19,6 +20,9 @@
     const selectedId = parseInt(selectEl.value);
     if (isNaN(selectedId)) return;
 
+    const selected = await db.appearancePresets.get(selectedId);
+    if (selected?.type !== 'global_css') return;
+    if (window.BeautyManager && !await BeautyManager.confirmSelection(selected)) return;
     const cssInput = document.getElementById('global-css-input');
     const currentCss = cssInput ? cssInput.value.trim() : '';
 

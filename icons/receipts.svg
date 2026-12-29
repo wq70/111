@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60">
+  <style>
+    :root { --tile:#fff; color:#31665a }
+    @media (prefers-color-scheme:dark) { :root { --tile:#31665a; color:white } }
+  </style>
+  <rect width="60" height="60" rx="13" fill="var(--tile)"/>
+  <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M16 46V17a4 4 0 0 1 4-4h20a4 4 0 0 1 4 4v29l-4.7-3.4-4.6 3.4-4.7-3.4-4.7 3.4-4.6-3.4Z"/>
+    <path d="M22 21h9m5 0h2m-16 6h6m8 0h2M22 35h16"/>
+  </g>
+</svg>

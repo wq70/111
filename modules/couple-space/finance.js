@@ -1,5 +1,21 @@
 // ========== Finance (记账) AI Integration ==========
 
+// 与手写账目使用同一份账本。重新选同步对象时保留已有的评论、点赞和编辑。
+function upsertReceiptInLedger(charId, receipt, enabled, text, totalFen) {
+  const key = 'coupleFinance_' + charId;
+  const items = JSON.parse(localStorage.getItem(key) || '[]');
+  const id = 'receipt_' + receipt.id;
+  const i = items.findIndex(item => item.id === id);
+  if (!enabled && i >= 0) items.splice(i, 1);
+  else if (enabled && i < 0) {
+    const author = receipt.owner ? 'char' : 'user';
+    items.push({ id, type:'expense', author, amount:totalFen / 100, category:'购物',
+      date:receipt.date, title:receipt.store, note:text, createdAt:receipt.created,
+      realDates:{ createdAt:receipt.created }, hearts:{ [author]:true }, comments:[] });
+  } else return;
+  localStorage.setItem(key, JSON.stringify(items));
+}
+
 function logCoupleSpaceFinanceError(label, error) {
   // 移动端控制台会将 Error 对象序列化为 {}，显式输出错误信息。
   const detail = error && error.message ? `${error.name || 'Error'}: ${error.message}` : String(error);

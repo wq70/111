@@ -222,7 +222,7 @@ ${linkedContents}
           const prefix = linkedChat.isGroup ? '[群聊]' : '[私聊]';
           const timeAgo = item.latestTimestamp > 0 ? ` (最后互动于 ${formatTimeAgo(item.latestTimestamp)})` : '';
           linkedMemoryContext += `\n## --- 来自${prefix}"${linkedChat.name}"的参考记忆${timeAgo} ---\n`;
-          const recentHistory = linkedChat.history.slice(-memoryCount);
+          const recentHistory = await window.QzoneNotices.forHistory(linkedChat, linkedChat.history.slice(-memoryCount), chat);
           const filteredHistory = recentHistory.filter(msg => !String(msg.content).includes('已被用户删除'));
           if (filteredHistory.length > 0) {
             filteredHistory.forEach(msg => {
@@ -514,6 +514,7 @@ ${qzoneOnly ? `
 
         let aiMessage = null;
         const baseMessage = {
+          rrOrigin: 'ai',
           role: 'assistant',
           senderName: action.name,
           senderId: action.actorId || null,
@@ -667,6 +668,7 @@ ${qzoneOnly ? `
 
               const quoteContext = {
                 timestamp: originalMessage.timestamp,
+                role: originalMessage.role, rrOrigin: originalMessage.rrOrigin, rrEdited: originalMessage.rrEdited, rrMode: originalMessage.rrMode,
                 senderName: quotedSenderDisplayName,
                 senderId: originalMessage.role === 'user' ? 'user' : originalMessage.senderId,
 
@@ -715,6 +717,7 @@ ${qzoneOnly ? `
             break;
           case 'qzone_post':
             const newPost = {
+              rrOrigin: 'ai',
               type: action.postType || 'shuoshuo',
               content: action.content,
               timestamp: Date.now(),
@@ -735,6 +738,7 @@ ${qzoneOnly ? `
               if (!postToComment.comments) postToComment.comments = [];
               const qzCommenterName = action.name;
               postToComment.comments.push({
+                rrOrigin: 'ai',
                 ...window.CharacterIdentity.commentFields(action),
                 commenterName: qzCommenterName,
                 replyTo: action.replyTo || null,

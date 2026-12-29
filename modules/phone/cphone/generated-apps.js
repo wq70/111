@@ -127,6 +127,7 @@ ${recentHistoryWithUser}
 
       chat.memos = simulatedMemos.map(memo => ({
         id: Date.now() + Math.random(),
+        rrOrigin: 'ai',
         title: memo.title,
         content: memo.content
       }));
@@ -268,7 +269,7 @@ ${recentHistoryWithUser}
       }
 
 
-      chat.simulatedAmapHistory = simulatedAmapData;
+      chat.simulatedAmapHistory = markPhoneGenerated(simulatedAmapData);
       await db.chats.put(chat);
 
       await renderCharAmap();
@@ -321,6 +322,9 @@ ${recentHistoryWithUser}
                     </div>
                     <div class="amap-item-footer">${timeAgo}</div>
                 `;
+      charRuleField(itemEl.querySelector('.amap-item-title'), char, 'map', item, 'locationName');
+      charRuleField(itemEl.querySelector('.amap-item-address'), char, 'map', item, 'address');
+      charRuleField(itemEl.querySelector('.amap-item-comment'), char, 'map', item, 'comment', renderCharAmap);
       listEl.appendChild(itemEl);
     });
 
@@ -437,7 +441,7 @@ ${recentHistoryWithUser}
 
       const simulatedUsageData = JSON.parse(cleanedJson);
 
-      chat.simulatedAppUsage = simulatedUsageData;
+      chat.simulatedAppUsage = markPhoneGenerated(simulatedUsageData);
       await db.chats.put(chat);
 
       await renderCharAppUsage();
@@ -485,6 +489,8 @@ ${recentHistoryWithUser}
                     </div>
                     <div class="usage-item-time">${timeString}</div>
                 `;
+      charRuleField(itemEl.querySelector('.usage-item-name'), char, 'usage', item, 'appName');
+      charRuleField(itemEl.querySelector('.usage-item-category'), char, 'usage', item, 'category', renderCharAppUsage);
       listEl.appendChild(itemEl);
     });
   }
@@ -672,7 +678,8 @@ ${recentHistoryWithUser}
       }
 
       // 6. 保存真实数据
-      chat.simulatedBilibiliFeed = results;
+      // 模型只挑选关键词，视频资料来自网站，不作为 AI 正文。
+      chat.simulatedBilibiliFeed = results.map(video => ({ ...video, rrOrigin: 'external' }));
       await db.chats.put(chat);
 
       // 7. 渲染界面
@@ -716,8 +723,13 @@ ${recentHistoryWithUser}
             </div>
         `;
 
-      // 点击播放
-      item.onclick = () => playCharBilibiliVideo(video);
+      // 推荐搜索结果和过去未标明来源的网络视频都不处理。
+      if (video.rrOrigin === 'ai' || video.rrOrigin === 'user') {
+        charRuleField(item.querySelector('.bili-title'), chat, 'bilibili', video, 'title', renderCharBilibiliScreen);
+      }
+      item.onclick = event => {
+        if (!event.target.closest('summary, a, button')) playCharBilibiliVideo(video);
+      };
       listEl.appendChild(item);
     });
   }
@@ -844,7 +856,7 @@ ${recentHistoryWithUser}
 
       const fullSongObjects = (await Promise.all(songDetailPromises)).filter(Boolean);
 
-      chat.simulatedMusicPlaylist = fullSongObjects;
+      chat.simulatedMusicPlaylist = fullSongObjects.map(song => ({ ...song, rrOrigin: 'external' }));
       await db.chats.put(chat);
 
       await renderCharMusicScreen();

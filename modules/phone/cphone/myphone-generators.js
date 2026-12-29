@@ -1,3 +1,4 @@
+  // 模拟联系人和「我」都可能由 AI 代写。来源按生成入口记录，不按发言人推断。
   async function handleGenerateMyPhoneQQ() {
     if (!activeMyPhoneCharacterId) return;
     const chat = state.chats[activeMyPhoneCharacterId];
@@ -81,7 +82,9 @@ ${recentHistory}
       const cleanedJson = jsonMatch[0];
       const conversations = JSON.parse(cleanedJson);
 
-      chat.myPhoneSimulatedQQConversations = conversations;
+      chat.myPhoneSimulatedQQConversations = markPhoneGenerated(conversations).map(conv => ({
+        ...conv, messages: markPhoneGenerated(Array.isArray(conv.messages) ? conv.messages : [])
+      }));
       await db.chats.put(chat);
     } catch (error) {
       console.error("生成MY Phone QQ失败:", error);
@@ -163,7 +166,7 @@ ${recentHistory}
       const cleanedJson = jsonMatch[0];
       const photos = JSON.parse(cleanedJson);
 
-      chat.myPhoneAlbum = photos;
+      chat.myPhoneAlbum = markPhoneGenerated(photos);
       await db.chats.put(chat);
     } catch (error) {
       console.error("生成MY Phone相册失败:", error);
@@ -249,7 +252,7 @@ ${recentHistory}
       const cleanedJson = jsonMatch[0];
       const history = JSON.parse(cleanedJson);
 
-      chat.myPhoneBrowserHistory = history;
+      chat.myPhoneBrowserHistory = markPhoneGenerated(history);
       await db.chats.put(chat);
     } catch (error) {
       console.error("生成MY Phone浏览记录失败:", error);
@@ -336,7 +339,7 @@ ${recentHistory}
       const cleanedJson = jsonMatch[0];
       const items = JSON.parse(cleanedJson);
 
-      chat.myPhoneTaobaoHistory = items;
+      chat.myPhoneTaobaoHistory = markPhoneGenerated(items);
       await db.chats.put(chat);
     } catch (error) {
       console.error("生成MY Phone淘宝记录失败:", error);
@@ -422,7 +425,7 @@ ${recentHistory}
       const cleanedJson = jsonMatch[0];
       const memos = JSON.parse(cleanedJson);
 
-      chat.myPhoneMemos = memos;
+      chat.myPhoneMemos = markPhoneGenerated(memos);
       await db.chats.put(chat);
     } catch (error) {
       console.error("生成MY Phone备忘录失败:", error);
@@ -508,7 +511,7 @@ ${recentHistory}
       const cleanedJson = jsonMatch[0];
       const diaries = JSON.parse(cleanedJson);
 
-      chat.myPhoneDiaries = diaries;
+      chat.myPhoneDiaries = markPhoneGenerated(diaries);
       await db.chats.put(chat);
     } catch (error) {
       console.error("生成MY Phone日记失败:", error);
@@ -594,7 +597,7 @@ ${recentHistory}
       const cleanedJson = jsonMatch[0];
       const locations = JSON.parse(cleanedJson);
 
-      chat.myPhoneAmapHistory = locations;
+      chat.myPhoneAmapHistory = markPhoneGenerated(locations);
       await db.chats.put(chat);
     } catch (error) {
       console.error("生成MY Phone足迹失败:", error);
@@ -714,7 +717,7 @@ ${recentHistory}
       const cleanedJson = jsonMatch[0];
       const playlist = JSON.parse(cleanedJson);
 
-      chat.myPhoneMusicPlaylist = playlist;
+      chat.myPhoneMusicPlaylist = markPhoneGenerated(playlist);
       await db.chats.put(chat);
     } catch (error) {
       console.error("生成MY Phone音乐失败:", error);

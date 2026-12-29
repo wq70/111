@@ -350,8 +350,8 @@
     }
   }
 
-  function applyScopedCss(cssString, scopeId, styleTagId, chat) {
-    const styleTag = document.getElementById(styleTagId);
+  function applyScopedCss(cssString, scopeId, styleTagId, chat, targetDocument = document) {
+    const styleTag = targetDocument.getElementById(styleTagId);
     if (!styleTag) return;
 
     if (!cssString || cssString.trim() === '') {

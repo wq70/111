@@ -94,6 +94,7 @@
 
               const quoteContext = {
                 timestamp: originalMessage.timestamp,
+                role: originalMessage.role, rrOrigin: originalMessage.rrOrigin, rrEdited: originalMessage.rrEdited, rrMode: originalMessage.rrMode,
                 senderName: quotedSenderDisplayName,
                 senderId: originalMessage.role === 'user' ? 'user' : originalMessage.senderId,
 
@@ -673,6 +674,7 @@
               }
             };
           }
+          if (readingRequest && !isPreview) window.ReadingMemory?.tagMessage(chat, aiMessage, readingRequest);
           if (aiMessage.type !== 'file_message') chat.history.push(aiMessage);
           if (window.CharacterBond) window.CharacterBond.onMessageSaved(chat, aiMessage);
           if (!isViewingThisChat) {

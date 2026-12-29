@@ -625,7 +625,7 @@ ${rules}
               const prefix = linkedChat.isGroup ? '[群聊]' : '[私聊]';
               const timeAgo = item.latestTimestamp > 0 ? ` (最后互动于 ${formatTimeAgo(item.latestTimestamp)})` : '';
               linkedMemoryContext += `\n## --- 来自${prefix}“${linkedChat.name}”的参考记忆${timeAgo} ---\n`;
-              const recentHistory = linkedChat.history.slice(-memoryCount);
+              const recentHistory = await window.QzoneNotices.forHistory(linkedChat, linkedChat.history.slice(-memoryCount), chat);
               const filteredHistory = recentHistory.filter(msg =>
                 !String(msg.content).includes('已被用户删除') &&
                 msg.type !== 'thought_chain_block' &&
@@ -1130,7 +1130,7 @@ ${rules}
               const timeAgo = item.latestTimestamp > 0 ? ` (最后互动于 ${formatTimeAgo(item.latestTimestamp)})` : '';
               linkedMemoryContext += `\n## --- 来自${prefix}“${linkedChat.name}”的参考记忆${timeAgo} ---\n`;
 
-              const recentHistory = linkedChat.history.slice(-memoryCount);
+              const recentHistory = await window.QzoneNotices.forHistory(linkedChat, linkedChat.history.slice(-memoryCount), chat);
               const filteredHistory = recentHistory.filter(msg =>
                 !String(msg.content).includes('已被用户删除') &&
                 msg.type !== 'thought_chain_block' &&
@@ -2416,6 +2416,7 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
       let isGemini = proxyUrl === GEMINI_API_URL;
       // 信息关闭时返回空串，不增加任何短信能力提示词或专属上下文。
       if (window.SmsEngine && !chat.isGroup) systemPrompt += await window.SmsEngine.qqContext(chat);
+      if (!chat.isGroup && !options.wechatProfile && window.PhoneWorks) systemPrompt += await PhoneWorks.chatContext(chat);
       systemPrompt += window.CharacterImageReferences?.assistantPhotoPrompt(chat) || '';
       if (!isPreview && !options.wechatProfile) systemPrompt += window.VideoGeneration?.prompt(chat) || '';
       if (window.ChatFiles) {
@@ -2425,6 +2426,10 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
       }
       if (readingContext && !systemPrompt.includes(readingContext.trim())) {
         systemPrompt += `\n\n你们正在一起读书。${readingContext}`;
+      }
+      if (window.ReadingMemoryRecall && !options.candidateContent && !options.wechatProfile) {
+        const readingMemories = await window.ReadingMemoryRecall.context(chat, readingRequest, filteredHistory);
+        if (readingMemories) systemPrompt += '\n\n' + readingMemories;
       }
       let cacheableSystemPrefix;
       if (!options.candidateContent && !options.wechatProfile) {
@@ -3023,6 +3028,7 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
         let aiMessage = null;
         const currentMessageTimestamp = messageTimestamp++;
         let baseMessage = {
+          rrOrigin: 'ai',
           role: 'assistant',
           senderName: msgData.name || chat.name,
           senderId: msgData.actorId || null,
@@ -3035,22 +3041,24 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
 
         lastResponseTimestamps.push(currentMessageTimestamp);
 
-        if (msgData.type === 'ai_image') {
-          const provider = window.CharacterImageReferences?.chatPhotoProvider() || 'ai_image';
-          if (provider !== 'ai_image') {
-            msgData.type = provider;
+        let assistantPhoto;
+        if (['ai_image', 'naiimag', 'googleimag', 'openaiimag'].includes(msgData.type)) {
+          const photos = window.CharacterImageReferences;
+          const provider = photos?.chatPhotoProvider(msgData.type, chat) || msgData.type;
+          if (provider === 'ai_image' && msgData.type !== 'ai_image') {
+            msgData.description ||= msgData.prompt || msgData.image_prompt;
+          } else if (msgData.type === 'ai_image' && provider !== 'ai_image') {
             msgData.prompt = msgData.image_prompt || msgData.description ||
               (provider === 'openaiimag' ? 'A beautiful scene' : 'a beautiful scene');
           }
-        }
-
-        let assistantPhoto;
-        if (['ai_image', 'naiimag', 'googleimag', 'openaiimag'].includes(msgData.type) && msgData.photo_subject) {
-          const prompt = msgData.prompt || msgData.image_prompt || msgData.description || 'a beautiful scene';
-          assistantPhoto = await window.CharacterImageReferences?.generateAssistantPhoto(
-            chat, msgData.photo_subject, msgData.type, prompt, traceApi('按角色回复尝试锁脸')
-          );
-          if (!state.chats[chatId]) return;
+          msgData.type = provider;
+          if (provider !== 'ai_image' && msgData.photo_subject) {
+            const prompt = msgData.prompt || msgData.image_prompt || msgData.description || 'a beautiful scene';
+            assistantPhoto = await photos?.generateAssistantPhoto(
+              chat, msgData.photo_subject, provider, prompt, traceApi('按角色回复尝试锁脸')
+            );
+            if (!state.chats[chatId]) return;
+          }
         }
 
         if (assistantPhoto?.image) {
@@ -3193,6 +3201,7 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
                 if (!chat.simulatedTaobaoHistory.purchases) chat.simulatedTaobaoHistory.purchases = [];
 
                 chat.simulatedTaobaoHistory.purchases.unshift({
+                  rrOrigin: 'ai',
                   itemName: itemName,
                   price: price,
                   status: '已签收',
@@ -3427,6 +3436,7 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
                   if (!contentString || !contentString.trim()) continue;
 
                   const privateMessage = {
+                    rrOrigin: 'ai',
                     role: 'assistant',
                     senderName: senderOriginalName,
                     senderId: msgData.actorId,
@@ -3498,6 +3508,7 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
 
                 // 3. 创建一个标准群聊AI消息
                 const groupMessage = {
+                  rrOrigin: 'ai',
                   role: 'assistant',
                   senderName: senderOriginalName, // AI的本名
                   senderId: msgData.actorId,
@@ -3539,6 +3550,7 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
             continue; // 继续处理下一条指令
           }
           case 'view_myphone':
+            if (!chat.isGroup && window.PhoneWorks && await PhoneWorks.onView(chat, msgData.apps)) continue;
             // 处理查看User手机的请求
             if (!chat.isGroup && msgData.apps) {
               const userChat = state.chats[chatId]; // 当前聊天就是User的角色
@@ -3591,7 +3603,7 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
                     appData = userChat.myPhoneTaobaoHistory || [];
                     if (appData.length > 0) {
                       const taobaoSummary = appData.slice(0, 5).map(order =>
-                        `- ${order.productName}: ¥${order.price} (${order.status})`
+                        `- ${order.productName || order.name}: ¥${order.price} (${order.status})`
                       ).join('\n');
                       viewResults.push(`**淘宝订单** (共${appData.length}个订单):\n${taobaoSummary}`);
                     } else {
@@ -3819,6 +3831,7 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
 
           case 'qzone_post':
             const newPost = {
+              rrOrigin: 'ai',
               type: msgData.postType || 'shuoshuo',
               content: msgData.content || '',
               publicText: msgData.publicText || '',
@@ -4224,6 +4237,7 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
 
               const commenterName = msgData.name;
               const createCommentObject = (text, meaning = null, replyTo = null) => ({
+                rrOrigin: 'ai',
                 ...window.CharacterIdentity.commentFields(msgData),
                 commenterName,
                 text: processMentions(text, chat),
@@ -4281,6 +4295,7 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
             const originalPost = await db.qzonePosts.get(parseInt(msgData.postId));
             if (originalPost) {
               const newPost = {
+                rrOrigin: 'ai',
                 type: 'repost',
                 timestamp: Date.now(),
                 authorId: msgData.actorId,
@@ -4894,6 +4909,7 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
 
               const quoteContext = {
                 timestamp: originalMessage.timestamp,
+                role: originalMessage.role, rrOrigin: originalMessage.rrOrigin, rrEdited: originalMessage.rrEdited, rrMode: originalMessage.rrMode,
                 senderName: quotedSenderDisplayName,
                 senderId: originalMessage.role === 'user' ? 'user' : originalMessage.senderId,
 
@@ -5473,6 +5489,7 @@ ${await renderMacroPrompt(getActiveThoughtsPrompt(), 'thoughts')}
               }
             };
           }
+          if (readingRequest && !isPreview) window.ReadingMemory?.tagMessage(chat, aiMessage, readingRequest);
           if (aiMessage.type !== 'file_message') chat.history.push(aiMessage);
           if (window.CharacterBond) window.CharacterBond.onMessageSaved(chat, aiMessage);
           if (!isViewingThisChat) {

@@ -269,11 +269,21 @@
     chat.heartfeltVoice = newHeartfeltVoice.trim();
     chat.randomJottings = newRandomJottings.trim();
 
+    // 两个输入框一起保存，但只把真正改动的字段标为手改。
+    chat.rrThoughtFields = { ...chat.rrThoughtFields };
+    for (const [field, previous] of [['heartfeltVoice', currentHeartfeltVoice], ['randomJottings', currentRandomJottings]]) {
+      if (previous === chat[field]) continue;
+      const existed = !!thoughtText(previous);
+      chat.rrThoughtFields[field] = existed
+        ? { ...chat.rrThoughtFields[field], rrEdited: true }
+        : { rrOrigin: 'user' };
+    }
 
     const lastThought = getActiveThoughtHistory(chat).at(-1);
     if (lastThought) {
       lastThought.heartfeltVoice = chat.heartfeltVoice;
       lastThought.randomJottings = chat.randomJottings;
+      lastThought.rrThoughtFields = { ...chat.rrThoughtFields };
       lastThought.timestamp = nextThoughtTimestamp(chat);
     } else {
       appendThoughtSnapshot(chat);
@@ -286,6 +296,66 @@
     await showCharacterProfileModal(chat.id);
 
     await showCustomAlert('成功', '心声和散记已更新！');
+  }
+
+  function thoughtRuleConfig(chat, thought, field, fieldKey = '') {
+    const key = field === 'custom' ? 'custom:' + fieldKey : field;
+    const current = chat === thought;
+    const value = field === 'custom' ? thought.customThoughts?.[fieldKey] : thought[field];
+    const item = { ...thought.rrThoughtFields?.[key] };
+    return {
+      phone: 'ephone', view: field === 'randomJottings' ? 'jottings' : 'thoughts',
+      chatId: chat.id, item, field, fieldKey, text: value, role: 'assistant', type: 'thoughts',
+      save: async () => {
+        const latest = getActiveThoughtHistory(chat).at(-1);
+        const read = record => field === 'custom' ? record?.customThoughts?.[fieldKey] : record?.[field];
+        if (value !== read(thought) || (!current && !chat.thoughtsHistory?.includes(thought))) {
+          throw new Error('内容已变动，请重新打开。');
+        }
+        const other = current ? latest : latest === thought ? chat : null;
+        const records = [thought];
+        if (other && read(other) === value) records.push(other);
+        const previous = records.map(record => record.rrThoughtFields);
+        records.forEach(record => { record.rrThoughtFields = { ...record.rrThoughtFields, [key]: { ...item } }; });
+        try { await db.chats.put(chat); }
+        catch (error) {
+          records.forEach((record, index) => { record.rrThoughtFields = previous[index]; });
+          throw error;
+        }
+      },
+      refresh: async () => {
+        if (state.activeChatId !== chat.id) return;
+        await refreshCurrentThoughtRules(chat);
+        if (!current) {
+          const old = Array.from(getThoughtsElement('thoughts-history-list')?.querySelectorAll('.thought-card') || [])
+            .find(node => node.dataset.timestamp === String(thought.timestamp));
+          if (old) old.replaceWith(await createThoughtCard(thought, chat.id));
+        }
+      }
+    };
+  }
+
+  function renderThoughtField(chat, thought, field, fieldKey = '') {
+    const config = thoughtRuleConfig(chat, thought, field, fieldKey);
+    const messageId = chat === thought ? 'current-thoughts' : thought.id ?? thought.timestamp;
+    return applyRenderingRules(config.text || '...', chat.id, {
+      messageId, timestamp: chat === thought ? undefined : thought.timestamp, role: 'assistant', type: 'thoughts',
+      field, fieldKey, ...window.RuleViews?.meta(config)
+    });
+  }
+
+  async function refreshCurrentThoughtRules(chat, requestId = thoughtsOpenRequestId) {
+    const [voice, notes] = await Promise.all([
+      renderThoughtField(chat, chat, 'heartfeltVoice'),
+      renderThoughtField(chat, chat, 'randomJottings')
+    ]);
+    if (requestId !== thoughtsOpenRequestId || !getThoughtsModal()?.classList.contains('visible')) return;
+    for (const [id, field, html] of [['profile-heartfelt-voice', 'heartfeltVoice', voice], ['profile-random-jottings', 'randomJottings', notes]]) {
+      const target = getThoughtsElement(id);
+      if (!target) continue;
+      target.innerHTML = html;
+      if (window.RuleViews) window.RuleViews.button(target, thoughtRuleConfig(chat, chat, field));
+    }
   }
 
   async function showCharacterProfileModal(chatId) {
@@ -320,16 +390,7 @@
       return;
     }
 
-    const [renderedVoice, renderedJottings] = await Promise.all([
-      applyRenderingRules(chat.heartfeltVoice || '...', chatId, { messageId: 'current-thoughts', role: 'assistant', type: 'thoughts', field: 'heartfeltVoice' }),
-      applyRenderingRules(chat.randomJottings || '...', chatId, { messageId: 'current-thoughts', role: 'assistant', type: 'thoughts', field: 'randomJottings' })
-    ]);
-    if (requestId !== thoughtsOpenRequestId || !modal.classList.contains('visible')) return;
-
-    const currentHeartfeltVoiceEl = getThoughtsElement('profile-heartfelt-voice');
-    const currentRandomJottingsEl = getThoughtsElement('profile-random-jottings');
-    if (currentHeartfeltVoiceEl) currentHeartfeltVoiceEl.innerHTML = renderedVoice;
-    if (currentRandomJottingsEl) currentRandomJottingsEl.innerHTML = renderedJottings;
+    await refreshCurrentThoughtRules(chat, requestId);
   }
 
   async function showThoughtsHistory() {
@@ -488,6 +549,7 @@
         const randomJottingsEl = getThoughtsElement('profile-random-jottings');
         if (heartfeltVoiceEl) heartfeltVoiceEl.textContent = chat.heartfeltVoice;
         if (randomJottingsEl) randomJottingsEl.textContent = chat.randomJottings;
+        if (window.RuleViews) await refreshCurrentThoughtRules(chat);
       }
 
       await db.chats.put(chat);
@@ -599,9 +661,10 @@
     const dateString = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 
 
+    const chat = state.chats[chatId] || { id: chatId };
     const [renderedVoice, renderedJottings] = await Promise.all([
-      applyRenderingRules(thought.heartfeltVoice || '...', chatId, { messageId: thought.id ?? thought.timestamp, timestamp: thought.timestamp, role: 'assistant', type: 'thoughts', field: 'heartfeltVoice' }),
-      applyRenderingRules(thought.randomJottings || '...', chatId, { messageId: thought.id ?? thought.timestamp, timestamp: thought.timestamp, role: 'assistant', type: 'thoughts', field: 'randomJottings' })
+      renderThoughtField(chat, thought, 'heartfeltVoice'),
+      renderThoughtField(chat, thought, 'randomJottings')
     ]);
 
 
@@ -609,7 +672,7 @@
     if (thought.customThoughts && Object.keys(thought.customThoughts).length > 0) {
       const renderedCustomEntries = await Promise.all(Object.entries(thought.customThoughts).map(async ([key, value]) => [
         key,
-        await applyRenderingRules(value || '...', chatId, { messageId: thought.id ?? thought.timestamp, timestamp: thought.timestamp, role: 'assistant', type: 'thoughts', field: 'custom', fieldKey: key })
+        await renderThoughtField(chat, thought, 'custom', key)
       ]));
       for (const [key, renderedCustom] of renderedCustomEntries) {
         customThoughtsHtml += `
@@ -649,6 +712,14 @@
         </div>
     `;
     
+    if (window.RuleViews) {
+      window.RuleViews.button(card.querySelector('.voice .label'), thoughtRuleConfig(chat, thought, 'heartfeltVoice'));
+      window.RuleViews.button(card.querySelector('.jottings .label'), thoughtRuleConfig(chat, thought, 'randomJottings'));
+      const keys = Object.keys(thought.customThoughts || {});
+      card.querySelectorAll('.custom-thought-item .label').forEach((target, index) => {
+        window.RuleViews.button(target, thoughtRuleConfig(chat, thought, 'custom', keys[index]));
+      });
+    }
     return card;
   }
 

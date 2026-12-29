@@ -499,6 +499,7 @@
           if (e.target.type !== 'checkbox') {
             const cb = item.querySelector('input[type="checkbox"]');
             cb.checked = !cb.checked;
+            cb.dispatchEvent(new Event('change', { bubbles: true }));
           }
         });
 
@@ -601,6 +602,8 @@
   async function filterHistoryWithDoNotSendRules(history, chatId) {
     // 0. 先过滤掉用户手动排除的消息 (isExcluded)
     history = history.filter(msg => !msg.isExcluded);
+    // 在应用用户的过滤规则之前，按该角色的聊天昵称还原动态通知。
+    if (window.QzoneNotices) history = await window.QzoneNotices.forHistory(state.chats[chatId], history);
 
     // 1. 获取所有规则
     const allRules = await db.renderingRules.toArray();
@@ -609,6 +612,7 @@
       for (const msg of history) {
         if (typeof msg.content !== 'string' || !msg.content) { output.push(msg); continue; }
         const result = await window.RenderingRuleRuntime.run(msg.content, allRules, chatId, {
+          ...window.RuleViews?.messageMeta(msg, chatId),
           role: msg.role, type: msg.type, timestamp: msg.timestamp, messageId: msg.id ?? msg.timestamp,
           isGroup: !!state.chats[chatId]?.isGroup, field: 'content'
         }, 'context');

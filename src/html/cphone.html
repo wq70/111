@@ -4,7 +4,7 @@
     </div>
     <div id="character-phone-screen" class="screen">
       <div id="char-home-screen" class="char-screen active">
-        <div style="height: 50px;"></div>
+        <div class="pw-nav"><button onclick="PhoneWorks.receipts('character',activeCharacterId)">TA 的购物小票</button></div>
 
         <div id="cphone-pages-container">
           <div id="cphone-pages">
@@ -238,7 +238,7 @@
                 <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
               </svg> </span> </div>
         </div>
-        <div class="form-container" style="padding: 0;"> <textarea id="char-memo-detail-content" readonly></textarea> </div>
+        <div class="form-container" style="padding: 0;"> <div id="char-memo-detail-content" role="article" aria-labelledby="char-memo-detail-title"></div> </div>
       </div>
       <div id="char-diary-screen" class="char-screen">
         <div class="header"> <span class="back-btn" onclick="switchToCharHomeScreen()">‹</span> <span data-lang-key="cphoneDiaryTitle">日记</span>

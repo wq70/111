@@ -78,6 +78,7 @@
 
   async function loadThemePresetsDropdown() {
     const selectEl = document.getElementById('theme-preset-select');
+    selectEl.dataset.lastApplied = '';
     selectEl.innerHTML = '<option value="">-- 选择一个预设 --</option>';
 
     const presets = await db.appearancePresets.where('type').equals('bubble_theme').toArray();
@@ -96,7 +97,8 @@
     if (isNaN(selectedId)) return;
 
     const preset = await db.appearancePresets.get(selectedId);
-    if (preset) {
+    if (preset && preset.type === 'bubble_theme') {
+      if (window.BeautyManager && !await BeautyManager.confirmSelection(preset)) return;
 
 
       const baseTheme = preset.value.base || 'default';

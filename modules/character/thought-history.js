@@ -28,18 +28,31 @@
       heartfeltVoice: chat.heartfeltVoice,
       randomJottings: chat.randomJottings,
       customThoughts: { ...chat.customThoughts },
+      rrThoughtFields: { ...chat.rrThoughtFields },
       timestamp: nextThoughtTimestamp(chat)
     });
     if (chat.thoughtsHistory.length > 50) chat.thoughtsHistory.shift();
   }
 
-  function recordResponseThoughts(chat, data) {
+  function recordResponseThoughts(chat, data, edit) {
+    // 导演模式按字段区分手动新增和改写。改写沿用单篇设置，旧内容来源未知时不猜测。
+    function fieldSettings(inputKey, field) {
+      if (!edit) return { rrOrigin: 'ai' };
+      if (!Object.prototype.hasOwnProperty.call(edit.original || {}, inputKey)) return { rrOrigin: 'user' };
+      const settings = { ...edit.fields?.[field] };
+      if (String(data[inputKey]) !== String(edit.original[inputKey])) settings.rrEdited = true;
+      return settings;
+    }
+    chat.rrThoughtFields = { ...chat.rrThoughtFields };
+    if (data.heartfelt_voice) chat.rrThoughtFields.heartfeltVoice = fieldSettings('heartfelt_voice', 'heartfeltVoice');
+    if (data.random_jottings) chat.rrThoughtFields.randomJottings = fieldSettings('random_jottings', 'randomJottings');
     if (data.heartfelt_voice) chat.heartfeltVoice = String(data.heartfelt_voice);
     if (data.random_jottings) chat.randomJottings = String(data.random_jottings);
     if (!chat.customThoughts) chat.customThoughts = {};
     for (const key of Object.keys(data)) {
       if (!['type', 'heartfelt_voice', 'random_jottings', 'actorId', 'senderId', 'name'].includes(key)) {
         chat.customThoughts[key] = String(data[key]);
+        chat.rrThoughtFields['custom:' + key] = fieldSettings(key, 'custom:' + key);
       }
     }
     appendThoughtSnapshot(chat);
@@ -49,6 +62,7 @@
     chat.heartfeltVoice = thought?.heartfeltVoice ?? '...';
     chat.randomJottings = thought?.randomJottings ?? '...';
     chat.customThoughts = { ...thought?.customThoughts };
+    chat.rrThoughtFields = { ...thought?.rrThoughtFields };
   }
 
   function thoughtText(value) {
@@ -109,6 +123,7 @@
         const randomJottingsEl = document.getElementById('profile-random-jottings');
         if (heartfeltVoiceEl) heartfeltVoiceEl.textContent = chat.heartfeltVoice;
         if (randomJottingsEl) randomJottingsEl.textContent = chat.randomJottings;
+        if (window.RuleViews) await refreshCurrentThoughtRules(chat);
       }
 
       await db.chats.put(chat);

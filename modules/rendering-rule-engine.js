@@ -301,15 +301,27 @@
   function applicable(rule, chatId, meta, stage) {
     if (!rule.isEnabled) return '规则已关闭';
     const scope = Array.isArray(rule.chatId) ? rule.chatId : [rule.chatId];
-    if (!scope.includes('global') && !scope.includes(chatId)) return '聊天范围不符';
     const options = rule.options || {};
+    const targets = options.targets;
+    if (meta.rrOrigin === 'external') return '外部内容不处理';
+    if (!targets && meta.rrAdditional) return '旧规则未选择此界面';
+    if (!scope.includes('global') && !scope.includes(chatId) &&
+        !(targets && meta.rrChatId && scope.includes(meta.rrChatId))) return '聊天范围不符';
+    if (stage === 'display' && meta.rrMode === 'off') return '此条内容已停用';
+    if (targets) {
+      if (!Array.isArray(targets.origins) || !targets.origins.length) return '请先选择内容来源';
+      if (!['ai', 'user'].includes(meta.rrOrigin)) return '内容来源尚未指定';
+      if (!targets.origins.includes(meta.rrOrigin)) return '内容来源不符';
+      if (!Array.isArray(targets.views) || !targets.views.includes(meta.rrView)) return '生效界面不符';
+      if (meta.rrEdited && targets.afterEdit === false && meta.rrMode !== 'on') return '手动修改后不处理';
+    }
     const stages = options.stages || ['display'];
     if (stage === 'context' ? !(rule.doNotSend || stages.includes('context')) : !stages.includes(stage)) return '处理阶段不符';
     if (options.roles?.length && !options.roles.includes(meta.role || 'assistant')) return '消息来源不符';
     if (options.types?.length && !options.types.includes(meta.type || 'text')) return '内容类型不符';
     if (options.fields?.length && !options.fields.includes(meta.field || 'content')) return '文本字段不符';
     if (options.chatKind && (meta.isGroup ? 'group' : 'single') !== options.chatKind) return '聊天类型不符';
-    if (options.after && (!meta.timestamp || Number(meta.timestamp) < Number(options.after))) return '消息时间不符';
+    if (options.after && (!meta.timestamp || !Number.isFinite(Number(meta.timestamp)) || Number(meta.timestamp) < Number(options.after))) return '消息时间不符';
     return '';
   }
 

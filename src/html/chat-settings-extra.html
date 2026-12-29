@@ -940,53 +940,43 @@
                 <div id="group-time-zone-hint" class="settings-desc time-awareness-inline-desc" hidden>成员默认沿用角色时区，可在群成员设置里单独指定本群时区。没有时区的成员按人设与剧情判断。</div>
             </div>
 
-            <!-- 自定义时间 -->
-            <div class="settings-item" id="custom-time-group">
-                <label>自定义时间（仅当前角色）</label>
-                <label class="toggle-switch"> <input type="checkbox" id="custom-time-toggle"> <span class="slider"></span> </label>
-            </div>
-            <div class="settings-item-block" id="custom-time-settings-group" style="display: none;">
-                <label>时间设置</label>
-                <div style="margin-top: 10px; width: 100%;">
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
-                        <div>
-                            <label style="font-size: 12px; color: #666; display: block; margin-bottom: 5px;">年份</label>
-                            <input type="number" id="custom-year-input" class="settings-num-input" placeholder="2024" min="1" max="9999" style="width: 100%;">
+            <!-- 聊天设置和记忆设置共用同一个世界时钟编辑器 -->
+            <template id="world-clock-editor">
+                <div class="story-clock">
+                    <label class="story-clock-mode">时钟类型
+                        <select class="settings-select" data-clock-mode>
+                            <option value="real">现实时间</option>
+                            <option value="global">全局世界时钟</option>
+                            <option value="independent">独立世界时钟</option>
+                        </select>
+                    </label>
+                    <p data-clock-scope></p>
+                    <div data-clock-controls id="custom-time-settings-group">
+                        <label data-clock-zone-row>独立时钟的时区
+                            <input data-clock-zone type="text" placeholder="Asia/Shanghai 或 UTC">
+                        </label>
+                        <div class="story-clock-date">
+                            <label>年份<input id="custom-year-input" data-part="year" type="number" min="1" max="9999" inputmode="numeric" required></label>
+                            <label>月份<input id="custom-month-input" data-part="month" type="number" min="1" max="12" inputmode="numeric" required></label>
+                            <label>日期<input id="custom-day-input" data-part="day" type="number" min="1" max="31" inputmode="numeric" required></label>
+                            <label>小时<input id="custom-hour-input" data-part="hour" type="number" min="0" max="23" inputmode="numeric" required></label>
+                            <label>分钟<input id="custom-minute-input" data-part="minute" type="number" min="0" max="59" inputmode="numeric" required></label>
                         </div>
-                        <div>
-                            <label style="font-size: 12px; color: #666; display: block; margin-bottom: 5px;">月份</label>
-                            <input type="number" id="custom-month-input" class="settings-num-input" placeholder="1-12" min="1" max="12" style="width: 100%;">
-                        </div>
+                        <button type="button" id="custom-time-apply" data-clock-action="apply">应用时间</button>
                     </div>
-                    <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 10px;">
-                        <div>
-                            <label style="font-size: 12px; color: #666; display: block; margin-bottom: 5px;">日期</label>
-                            <input type="number" id="custom-day-input" class="settings-num-input" placeholder="1-31" min="1" max="31" style="width: 100%;">
+                    <div class="story-clock-line"><span>当前时间</span><strong id="custom-time-preview" data-clock-preview></strong></div>
+                    <div data-clock-actions>
+                        <div class="story-clock-line">
+                            <button type="button" id="custom-time-pause-btn" data-clock-action="pause">暂停世界时间</button>
+                            <span id="custom-time-pause-status" data-clock-status></span>
                         </div>
-                        <div>
-                            <label style="font-size: 12px; color: #666; display: block; margin-bottom: 5px;">小时</label>
-                            <input type="number" id="custom-hour-input" class="settings-num-input" placeholder="0-23" min="0" max="23" style="width: 100%;">
+                        <div class="story-clock-line">
+                            <label>流逝倍率<input id="custom-time-rate" data-clock-rate type="number" min="0" step="any" inputmode="decimal" required></label>
+                            <button type="button" id="custom-time-rate-apply" data-clock-action="rate">应用倍率</button>
                         </div>
-                        <div>
-                            <label style="font-size: 12px; color: #666; display: block; margin-bottom: 5px;">分钟</label>
-                            <input type="number" id="custom-minute-input" class="settings-num-input" placeholder="0-59" min="0" max="59" style="width: 100%;">
-                        </div>
-                    </div>
-                    <div style="font-size: 12px; color: #999; margin-top: 5px;">
-                        <button type="button" id="custom-time-apply" class="memory-time-disclosure">应用时间</button>当前设置：<span id="custom-time-preview" style="color: #007AFF; font-weight: 500;">未设置</span>
-                    </div>
-                    <div class="time-awareness-clock-actions">
-                        <button type="button" id="custom-time-pause-btn">暂停世界时间</button>
-                        <span id="custom-time-pause-status">运行中</span>
-                    </div>
-                    <div class="time-awareness-clock-actions">
-                        <label for="custom-time-rate">流逝倍率</label>
-                        <input type="number" id="custom-time-rate" class="settings-num-input" min="0" step="any" value="1">
-                        <button type="button" id="custom-time-rate-apply">应用倍率</button>
                     </div>
                 </div>
-            </div>
-             
+            </template>
             <div id="memory-time-settings-host"></div>
 
              <!-- NAI设置 (单聊/群聊复用ID，JS控制) -->
@@ -1026,6 +1016,10 @@
                         <button id="save-theme-preset-btn" class="settings-mini-btn" title="保存预设" style="padding: 4px 8px; font-size: 12px;">保存</button>
                         <button id="delete-theme-preset-btn" class="settings-mini-btn" title="删除预设" style="padding: 4px 8px; font-size: 12px; color:#ff3b30;">删除</button>
                     </div>
+                 </div>
+                 <div class="beauty-actions" data-beauty-type="bubble_theme">
+                     <button type="button" data-beauty="import">导入美化</button>
+                     <button type="button" data-beauty="manage">管理美化</button>
                  </div>
                  <!-- 补全所有主题选项 -->
                  <div class="theme-selector" id="theme-selector-container" style="max-height: 120px; overflow-y: auto; display: flex; flex-wrap: wrap; gap: 12px; padding: 5px 0;">

@@ -235,17 +235,21 @@
       else delete mem._storyDates;
     });
   }
-  function spaces(id) {
+  function spaces(id,cache) {
     const result = [];
     for (const [type,label] of Object.entries({Spaces:'建立空间',CustomOverrides:'手动纪念日',...spaceTypes})) {
       const key = 'couple'+type+(type==='Spaces'?'':'_'+id);
-      const raw = localStorage.getItem(key);
-      if (!raw) continue;
-      let data;
-      try { data = JSON.parse(raw); } catch { continue; }
-      if (!data || (type === "Spaces" && !Array.isArray(data))) continue;
-      const roleData = type==='Spaces' ? data.filter(s=>s.charId===id) : data;
-      result.push({key,raw,data,roleData,label});
+      // All roles in coupleSpaces must edit the same draft, then write it only once.
+      if (!cache.has(key)) {
+        const raw = localStorage.getItem(key);
+        let data;
+        try { data = JSON.parse(raw); } catch { continue; }
+        if (!data || (type === "Spaces" && !Array.isArray(data))) continue;
+        cache.set(key,{key,raw,data,label});
+      }
+      const store = cache.get(key);
+      const roleData = type==='Spaces' ? store.data.filter(s=>s.charId===id) : store.data;
+      result.push({...store,roleData});
     }
     return result;
   }
@@ -267,74 +271,150 @@
   const keys = ['history','todoList','longTermMemory','structuredMemory','variableMemory','groupMemory'];
   const snapshot = chat => JSON.stringify(Object.fromEntries(keys.filter(k=>chat[k]).map(k=>[k,chat[k]])));
   // Older transactions may lack an owner. Require both a unique name and a matching chat record.
-  function ownsBill(bill, chat) {
-    if (bill.chatId != null) return bill.chatId === chat.id;
-    if (chat.isGroup || !bill.description || !chat.name) return false;
+  function billOwner(bill) {
+    if (bill.chatId != null) return bill.chatId;
+    if (!bill.description) return;
     const matches = Object.values(window.state.chats).filter(role=>!role.isGroup && [role.name,role.originalName].some(name=>
       name && (['转账给-','亲属卡转账-给','收到转账-','转账退款-','红包-'].some(prefix=>bill.description===prefix+name) ||
         bill.description.startsWith('亲属卡消费-'+name+'-'))));
-    if (matches.length!==1 || matches[0].id!==chat.id) return false;
-    return (chat.history || []).some(m=> Math.abs(m.timestamp-bill.timestamp)<60000 &&
+    if (matches.length!==1 || !matches[0].name) return;
+    const chat = matches[0];
+    const found = (chat.history || []).some(m=> Math.abs(m.timestamp-bill.timestamp)<60000 &&
       ((m.type==='transfer' && Number(m.amount)===Number(bill.amount)) ||
         (typeof m.content==='string' && m.content.includes('亲属卡消费了 ¥'+Number(bill.amount).toFixed(2)))));
+    if (found) return chat.id;
   }
-  async function change(chat,next) {
-    engine.flush(chat);
+  const ownsBill = (bill,chat) => billOwner(bill) === chat.id;
+  const followsGlobal = chat => engine.config(chat).clockMode === 'global';
+  function clockState(chat) {
+    const {clockMode,clock} = engine.config(chat);
+    return JSON.stringify([clockMode,clock]);
+  }
+  function conversionPlans(candidates,shared) {
+    const cache = new Map(), stores = new Map();
+    const ids = new Set(candidates.map(item=>item.id));
+    let ledger;
+    async function loadBills() {
+      const bills = await window.db.userTransactions.filter(b=>b.chatId==null || ids.has(b.chatId)).toArray();
+      const byChat = new Map(candidates.map(item=>[item.id,[]]));
+      for (const bill of bills) {
+        byChat.get(billOwner(bill))?.push(bill);
+      }
+      return byChat;
+    }
+    async function rowsFor(chats) {
+      const byChat = await (ledger ??= loadBills());
+      return chats.flatMap(chat=>{
+        if (!ids.has(chat.id)) throw Error('所选聊天已发生变化，请重新选择。');
+        if (!cache.has(chat.id)) {
+          engine.flush(chat);
+          const before = snapshot(chat);
+          const draft = structuredClone(Object.fromEntries(keys.filter(k=>chat[k]).map(k=>[k,chat[k]])));
+          const bills = byChat.get(chat.id);
+          const originals = new Map(bills.map(b=>[b.id,JSON.stringify(b)]));
+          const spaceData = spaces(chat.id,stores);
+          const plan = collect({...draft,settings:chat.settings},bills,spaceData);
+          if (shared) for (const row of plan.rows) row.chat = chat;
+          cache.set(chat.id,{chat,before,draft,bills,originals,stores:spaceData,plan});
+        }
+        return cache.get(chat.id).plan.rows;
+      });
+    }
+    return {rowsFor,cache};
+  }
+  async function change(chat,next,{global,edit}={}) {
     const real = Date.now();
     const source = now(chat,real);
+    const previous = clockState(chat);
+    const beforeGlobal = JSON.stringify(engine.globalSnapshot());
     const future = {settings:{memoryTime:next}};
-    const clock = engine.clock(future,real);
-    const target = now(future,real);
-    const before = snapshot(chat);
-    const draft = structuredClone(Object.fromEntries(keys.filter(k=>chat[k]).map(k=>[k,chat[k]])));
-    const stores = spaces(chat.id);
-    const bills = await window.db.userTransactions.filter(t=>ownsBill(t,chat)).toArray();
-    const originals = new Map(bills.map(b=>[b.id,JSON.stringify(b)]));
-    const plan = collect({...draft,settings:chat.settings},bills,stores);
-    const options = await window.StoryTimeDialog.choose(chat,plan.rows,target,clock.enabled);
+    const clock = global ? engine.globalClock(real) : engine.clock(future,real);
+    const target = global ? engine.localDate(global.anchorTime ?? clock.time,clock.timeZone) : now(future,real);
+    const followers = () => Object.values(window.state.chats).filter(followsGlobal);
+    const chats = global ? followers() : [chat];
+    if (!chats.includes(chat)) throw Error('时钟类型已改变，请重新打开设置。');
+    const {rowsFor,cache} = conversionPlans(chats,!!global);
+    const options = await window.StoryTimeDialog.choose(chat,global?[]:await rowsFor(chats),
+      target,!!global || clock.enabled,global?{chats,rowsFor}:null);
     if (!options) return false;
-    if (options.groups.length) {
-      const base = options.base ? parse(options.base) : target;
-      apply(plan,options,source,base,clock.timeZone);
+
+    const selected = global ? (options.groups.length ? options.chatIds : []) : [chat.id];
+    const plans = selected.map(id=>cache.get(id));
+    if ((options.groups.length && !plans.length) || plans.some(p=>!p))
+      throw Error('请重新选择要转换的聊天。');
+    function verify() {
+      if (previous!==clockState(chat) || window.state.chats[chat.id]!==chat ||
+          ((global || followsGlobal(chat) || next?.clockMode==='global') &&
+            JSON.stringify(engine.globalSnapshot())!==beforeGlobal)) throw Error('时钟刚刚有变化，请重新设置。');
+      for (const p of plans) {
+        if (window.state.chats[p.chat.id]!==p.chat || (global && !followsGlobal(p.chat)) || snapshot(p.chat)!==p.before)
+          throw Error('聊天或记录刚刚有变化，请重新选择，避免覆盖新内容。');
+      }
     }
-    if (snapshot(chat)!==before || (window.state.chats[chat.id] && window.state.chats[chat.id]!==chat))
-      throw Error('记录刚刚有变化，请重新打开设置，避免覆盖新内容。');
-    const changed = stores.filter(s=>s.changed);
-    const fields = Object.keys(draft).filter(k=>JSON.stringify(draft[k])!==JSON.stringify(chat[k]));
-    const settings = {...chat.settings,memoryTime:next};
-    const data = { ...chat,settings,...Object.fromEntries(fields.map(k=>[k,draft[k]])) };
+    verify();
+    const changed = new Map();
+    const base = options.base ? parse(options.base) : target;
+    for (const p of plans) {
+      if (options.groups.length) apply(p.plan,options,source,base,clock.timeZone);
+      for (const store of p.stores) if (store.changed) changed.set(store.key,store);
+      p.fields = Object.fromEntries(Object.keys(p.draft)
+        .filter(k=>JSON.stringify(p.draft[k])!==JSON.stringify(p.chat[k])).map(k=>[k,p.draft[k]]));
+    }
+    // Applying a rate should not count time spent in the dialog at the new rate.
+    if (edit) {
+      const savedAt = Date.now();
+      if (edit==='rate') next.clock.anchorTime = engine.clock(chat,savedAt).time;
+      next.clock.anchorReal = savedAt;
+    }
+    if (global) for (const item of chats) if (followsGlobal(item)) engine.flush(item);
     const written = [];
-    try {
-      await window.db.transaction('rw',window.db.chats,window.db.userTransactions,async()=>{
-        await window.db.chats.put(data);
+    let restoreClock;
+    const save = async()=>{
+      for (const p of plans) {
+        if (!global) {
+          const settings = {...chat.settings,memoryTime:next};
+          await window.db.chats.put({...chat,settings,...p.fields});
+        } else if (Object.keys(p.fields).length && !await window.db.chats.update(p.chat.id,p.fields)) {
+          throw Error('所选聊天已不存在，请重新选择。');
+        }
         if (options.groups.includes('wallet')) {
-          for (const bill of bills) {
-            if (originals.get(bill.id)===JSON.stringify(bill)) continue;
+          for (const bill of p.bills) {
+            if (p.originals.get(bill.id)===JSON.stringify(bill)) continue;
             const saved = await window.db.userTransactions.get(bill.id);
-            if (originals.get(bill.id)!==JSON.stringify(saved)) throw Error('账单已经改变，请重试。');
-            await window.db.userTransactions.update(bill.id,{chatId:chat.id,storyTime:bill.storyTime,storyManual:bill.storyManual});
+            if (p.originals.get(bill.id)!==JSON.stringify(saved)) throw Error('账单已经改变，请重试。');
+            await window.db.userTransactions.update(bill.id,{chatId:p.chat.id,storyTime:bill.storyTime,storyManual:bill.storyManual});
           }
         }
-        if (snapshot(chat)!==before || changed.some(s=>localStorage.getItem(s.key)!==s.raw)) throw Error('有新记录，请重新设置。');
-        for (const s of changed) {
-          localStorage.setItem(s.key,JSON.stringify(s.data));
-          written.push(s);
-        }
-      });
+      }
+      verify();
+      for (const s of changed.values()) {
+        if (localStorage.getItem(s.key)!==s.raw) throw Error('情侣空间有新记录，请重新设置。');
+        localStorage.setItem(s.key,JSON.stringify(s.data));
+        written.push(s);
+      }
+      if (global) restoreClock = engine.saveGlobalClock(global);
+    };
+    try {
+      if (plans.length) await window.db.transaction('rw',window.db.chats,window.db.userTransactions,save);
+      else await save();
     } catch(error) {
+      restoreClock?.();
       for (const s of written.reverse()) localStorage.setItem(s.key,s.raw);
       throw error;
     }
-    chat.settings.memoryTime = next;
-    fields.forEach(k=>{ chat[k]=draft[k]; });
-    engine.observe(chat);
-    if (fields.includes("history") && window.state.activeChatId === chat.id) {
-      window.renderChatInterface?.(chat.id,{preserveScroll:true}).catch(error=>console.warn("时间已保存，刷新聊天显示失败",error));
+    if (!global) chat.settings.memoryTime = next;
+    for (const p of plans) {
+      Object.assign(p.chat,p.fields);
+      engine.observe(p.chat);
+      if (p.fields.history && window.state.activeChatId === p.chat.id) {
+        window.renderChatInterface?.(p.chat.id,{preserveScroll:true}).catch(error=>console.warn("时间已保存，刷新聊天显示失败",error));
+      }
     }
-    if (chat.variableMemory) chat.variableMemory._retrievalCache = { query:'',resultIds:[],timestamp:0,msgCount:0 };
-    window.MemoryWorldTimeUI?.refreshAll(chat);
-    window.StoryTimeDialog.refresh(chat);
+    for (const item of chats) {
+      if (item.variableMemory) item.variableMemory._retrievalCache = { query:'',resultIds:[],timestamp:0,msgCount:0 };
+    }
     return true;
   }
-  window.StoryTime = { now, day, time, stamp, transaction, message, promptStamp, ownsBill, collect, convert, apply, change, categories, input };
+  const changeGlobal = (chat,global)=>change(chat,null,{global});
+  window.StoryTime = { now, day, time, stamp, transaction, message, promptStamp, ownsBill, collect, convert, apply, change, changeGlobal, categories, input };
 })();

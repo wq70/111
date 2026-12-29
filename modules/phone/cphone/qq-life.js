@@ -136,7 +136,7 @@
         const senderId = text(message?.sender, 32);
         const sender = senderId === 'char' ? myName : contacts.find((_, index) => senderId === 'p' + (index + 1))?.name;
         if (!sender) return [];
-        const timing = { sender, fromChar: senderId === 'char', timestamp: when.timestamp, dateKey: when.dateKey, timeText: when.timeText };
+        const timing = { sender, fromChar: senderId === 'char', rrOrigin: 'ai', timestamp: when.timestamp, dateKey: when.dateKey, timeText: when.timeText };
         const meaning = text(message.meaning, 160);
         if (message.type === 'sticker' && meaning && state.userStickers.some(sticker => sticker.name === meaning)) {
           return [{ ...timing, type: 'sticker', meaning }];

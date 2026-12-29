@@ -180,7 +180,12 @@
   document.addEventListener('load', e => {
     if (active && e.target.localName === 'link' && e.target.rel === 'stylesheet') sheet(e.target);
   }, true);
-  window.EPhonePalette = { set };
+  function stylePreview(doc) {
+    if (!active) return;
+    for (const node of doc.querySelectorAll('link[rel=stylesheet],style')) sheet(node);
+    for (const el of doc.querySelectorAll(inlineSelector)) inline(el);
+  }
+  window.EPhonePalette = { set, stylePreview };
 
   // 教程、联机说明和更新日志可嵌在应用内，也能独立打开。
   const docType = document.currentScript?.dataset.documentTheme;

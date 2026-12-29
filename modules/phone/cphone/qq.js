@@ -91,6 +91,26 @@
     return item;
   }
 
+  function attachCPhoneQQPreview(row, chat, message, isGroup = false) {
+    if (!message || !['text', 'offline_text', undefined].includes(message.type) || typeof message.content !== 'string') return;
+    window.RuleViews?.attach(row.querySelector('.last-msg'), {
+      phone: 'cphone', view: 'list', chatId: chat.id, item: message,
+      text: message.content, role: message.role, isGroup
+    });
+  }
+
+  function charMirrorRules(chat) {
+    return {
+      rrPhone: 'cphone', rrChatId: chat.id,
+      rrSave: () => db.chats.put(chat),
+      rrRefresh: () => {
+        if (state.chats[activeCharacterId] === chat && cphoneQQSession?.selectedId === 'user') {
+          return openCharSimulatedConversation('user', true);
+        }
+      }
+    };
+  }
+
   async function renderCharSimulatedQQ() {
     const chat = state.chats[activeCharacterId];
     if (!chat) return;
@@ -114,11 +134,14 @@
       cphoneQQAvatar(chat.settings.myAvatar || defaultAvatar, chat.settings.myAvatarFrame));
     const threads = cphoneQQThreads(chat, session).sort((a, b) => CPhoneQQ.latest(b) - CPhoneQQ.latest(a));
     list.replaceChildren(userItem);
+    attachCPhoneQQPreview(userItem, chat, recentUserMessage);
     for (const thread of threads) {
       const last = thread.messages.at(-1);
       const title = CPhoneQQ.title(thread) + (thread.type === 'group' ? '（群聊）' : '');
       const src = thread.type === 'group' ? defaultGroupAvatar : cphoneQQContactAvatar(thread.participant, session);
-      list.append(cphoneQQListItem(thread.id, title, CPhoneQQ.preview(last), cphoneQQAvatar(src), last?.dateKey));
+      const row = cphoneQQListItem(thread.id, title, CPhoneQQ.preview(last), cphoneQQAvatar(src), last?.dateKey);
+      list.append(row);
+      attachCPhoneQQPreview(row, chat, last, thread.type === 'group');
     }
     if (!threads.length) {
       const empty = document.createElement('p');
@@ -253,12 +276,29 @@
         bubble.textContent = CPhoneQQ.preview(message);
       }
       details.append(byline, bubble);
+      if (message.type !== 'sticker' && typeof message.content === 'string') {
+        window.RuleViews?.attach(bubble, {
+          phone: 'cphone', view: 'chat', chatId: chat.id, item: message, text: message.content,
+          role: 'assistant', isGroup: thread.type === 'group', settings: true,
+          save: async () => {
+            // 临时续聊不能因为修改显示设置而写进角色的长期记录。
+            if (chat.simulatedConversations?.some(saved => saved.messages?.includes(message))) {
+              await db.chats.update(chat.id, { simulatedConversations: chat.simulatedConversations });
+            }
+          },
+          refresh: () => {
+            if (session === cphoneQQSession && session.selectedId === thread.id) {
+              return openCharSimulatedConversation(thread.id, true);
+            }
+          }
+        });
+      }
       row.append(avatar, details);
       body.append(row);
     }
   }
 
-  async function openCharSimulatedConversation(conversationId = cphoneQQSession?.selectedId) {
+  async function openCharSimulatedConversation(conversationId = cphoneQQSession?.selectedId, keepPosition = false) {
     const chat = state.chats[activeCharacterId];
     const session = cphoneQQSession;
     if (!chat || session?.chatId !== chat.id || !conversationId) return;
@@ -267,6 +307,7 @@
 
     const renderVersion = ++cphoneConversationRenderVersion;
     const body = cphoneQQElement('char-conversation-messages');
+    const previousTop = body.scrollTop;
     const title = cphoneQQElement('char-conversation-partner-name');
     const renderWindow = state.globalSettings.chatRenderWindow || 50;
     if (session.selectedId !== conversationId) session.visibleCount = renderWindow;
@@ -284,9 +325,10 @@
     } else {
       title.textContent = chat.settings.myNickname || state.qzoneSettings.nickname || '我';
       isLoadingMoreCphoneMessages = false;
-      const history = chat.history.slice(-renderWindow);
+      const history = chat.history.slice(-(keepPosition ? Math.max(renderWindow, cphoneRenderedCount) : renderWindow));
       cphoneRenderedCount = history.length;
       const mirror = {
+        ...charMirrorRules(chat),
         id: 'temp_user_chat_mirror', isGroup: false, name: chat.name,
         settings: { ...chat.settings, myAvatar: chat.settings.aiAvatar,
           myAvatarFrame: chat.settings.aiAvatarFrame, aiAvatar: chat.settings.myAvatar,
@@ -295,7 +337,7 @@
       for (const message of history) {
         const { role, sender, timestamp, type, content, meaning } = message;
         const mirroredRole = role === 'user' ? 'assistant' : 'user';
-        const mirrored = { role: mirroredRole, timestamp, content, type: type || 'text',
+        const mirrored = { role: mirroredRole, timestamp, content, type: type || 'text', rrItem: message,
           senderName: sender || (mirroredRole === 'user' ? mirror.settings.myNickname : mirror.name) };
         if (type === 'sticker' && meaning) {
           const sticker = state.userStickers.find(item => item.name === meaning);
@@ -308,7 +350,7 @@
         if (bubble) body.append(bubble);
       }
     }
-    body.scrollTop = body.scrollHeight;
+    body.scrollTop = keepPosition ? previousTop : body.scrollHeight;
   }
 
   function bindCPhoneQQEvents() {
@@ -319,6 +361,7 @@
     });
     cphoneQQElement('cphone-qq-clear-history')?.addEventListener('click', clearCPhoneQQHistory);
     cphoneQQElement('char-chat-list')?.addEventListener('click', event => {
+      if (event.target.closest('summary, a')) return;
       const item = event.target.closest('[data-conversation-id]');
       if (item) openCharSimulatedConversation(item.dataset.conversationId);
     });
@@ -377,11 +420,13 @@
     for (const msg of messagesToPrepend.reverse()) {
       const mirroredMsg = {
         ...msg,
+        rrItem: msg,
         role: msg.role === 'user' ? 'assistant' : 'user'
       };
 
 
       const tempChatObjectForRendering = {
+        ...charMirrorRules(mainChar),
         id: 'temp_user_chat_mirror',
         isGroup: false,
         name: mainChar.name,
@@ -449,6 +494,7 @@
 
     // 创建临时聊天对象用于渲染（角色视角）
     const tempChatObject = {
+      ...myPhoneConversationRules(char, -1),
       id: 'temp_myphone_user_chat',
       isGroup: false,
       name: state.qzoneSettings.nickname || '我',

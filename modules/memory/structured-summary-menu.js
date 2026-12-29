@@ -237,7 +237,7 @@ async function handleResetTimestamp(chat) {
 }
 
 // 核心总结执行函数（被三种模式复用）
-async function executeStructuredSummary(chat, messages, updateTimestamp = false) {
+async function executeStructuredSummary(chat, messages, updateTimestamp = false, preview = null) {
   if (!messages || messages.length === 0) {
     throw new Error('没有消息需要总结');
   }
@@ -257,7 +257,7 @@ async function executeStructuredSummary(chat, messages, updateTimestamp = false)
     return window.MemoryExtractionSupport.formatMessage(msg, chat);
   }).filter(Boolean).join('\n');
 
-  const systemPrompt = await (window.structuredMemoryManager.buildSummaryPromptForRequest || window.structuredMemoryManager.buildSummaryPrompt).call(window.structuredMemoryManager, chat, formattedHistory, timeRangeStr);
+  const systemPrompt = await (window.structuredMemoryManager.buildSummaryPromptForRequest || window.structuredMemoryManager.buildSummaryPrompt).call(window.structuredMemoryManager, chat, formattedHistory, timeRangeStr) + (preview?.instruction || '');
 
   // 调用API
   const useSecondaryApi = state.apiConfig.secondaryProxyUrl && state.apiConfig.secondaryApiKey && state.apiConfig.secondaryModel;
@@ -287,14 +287,19 @@ async function executeStructuredSummary(chat, messages, updateTimestamp = false)
   if (!response.ok) throw new Error(`API 错误: ${response.statusText}`);
 
   const data = await response.json();
+  if (preview && ['length', 'MAX_TOKENS', 'content_filter', 'SAFETY', 'RECITATION'].includes(
+      data.choices?.[0]?.finish_reason || data.candidates?.[0]?.finishReason)) {
+    throw new Error('总结没有完整返回，已保留原记忆。');
+  }
   let rawContent = isGemini ? getGeminiResponseText(data) : data.choices[0].message.content;
   rawContent = rawContent.replace(/^```[a-z]*\s*/g, '').replace(/```$/g, '').trim();
 
   // 解析并合并
   const entries = window.structuredMemoryManager.parseMemoryEntries(rawContent, chat);
+  if (preview) return entries;
   
   if (entries.length > 0) {
-    window.structuredMemoryManager.mergeEntries(chat, entries);
+    window.structuredMemoryManager.mergeEntries(chat, entries, messages);
     console.log(`[结构化记忆] 成功提取并合并 ${entries.length} 条记忆条目`);
   } else {
     console.warn('[结构化记忆] AI 未返回有效的记忆条目');

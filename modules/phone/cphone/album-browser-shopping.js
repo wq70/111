@@ -130,7 +130,7 @@ ${recentHistoryWithUser}
       }
 
 
-      chat.simulatedAlbum = simulatedAlbumData;
+      chat.simulatedAlbum = markPhoneGenerated(simulatedAlbumData);
       await db.chats.put(chat);
 
       await renderCharAlbum();
@@ -265,7 +265,7 @@ ${recentHistoryWithUser}
       }
 
 
-      chat.simulatedBrowserHistory = simulatedHistory;
+      chat.simulatedBrowserHistory = markPhoneGenerated(simulatedHistory);
       await db.chats.put(chat);
 
       await renderCharBrowserHistory();
@@ -365,7 +365,7 @@ ${recentHistoryWithUser}
       contentEl.innerHTML = `
             <div class="char-browser-image-description">
                 <div style="font-size: 40px; margin-bottom: 20px; opacity: 0.5;">🖼️</div>
-                ${articleData.title || '(无标题图片)'}
+                <div class="article-image-title">${articleData.title || '(无标题图片)'}</div>
             </div>`;
     } else {
       // 文本类型的文章
@@ -385,6 +385,16 @@ ${recentHistoryWithUser}
             </div>
         `;
     }
+    const char = state.chats[activeCharacterId];
+    const refresh = () => {
+      renderCharBrowserHistory();
+      if (activeArticleForViewing === articleData) renderCharArticle(articleData);
+    };
+    charRuleField(contentEl.querySelector('.article-large-title'), char, 'browser', articleData, 'title');
+    charRuleField(contentEl.querySelector('.article-image-title'), char, 'browser', articleData, 'title');
+    charRuleField(contentEl.querySelector('.article-body'), char, 'browser', articleData, 'content');
+    // 复制操作读取文章容器的 innerText，按钮必须放在正文外。
+    if (char) window.RuleViews?.button(contentEl, charRuleConfig(char, 'browser', articleData, refresh), true);
   }
 
 
@@ -509,6 +519,7 @@ ${recentHistoryWithUser}
         simulatedTaobaoData.purchases = [];
       }
 
+      simulatedTaobaoData.purchases = markPhoneGenerated(simulatedTaobaoData.purchases);
       chat.simulatedTaobaoHistory = simulatedTaobaoData;
       await db.chats.put(chat);
 

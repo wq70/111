@@ -1,3 +1,20 @@
+  // 规则使用记录本身的来源。角色手机里的镜像会交换发言方向，不能据此推断作者。
+  function chatMessageRuleConfig(chat, msg, view, text = msg.content) {
+    const item = msg.rrItem || msg;
+    const ownerId = chat.isGroup && item.role === 'assistant'
+      ? window.CharacterIdentity?.member?.(chat, item)?.id : undefined;
+    return {
+      phone: chat.rrPhone || 'ephone', view,
+      chatId: chat.rrChatId || chat.id, ownerId, item, text,
+      role: item.role, type: item.type || 'text', isGroup: !!chat.isGroup, field: 'content',
+      save: chat.rrSave || (() => db.chats.put(chat)),
+      refresh: chat.rrRefresh || (async () => {
+        if (state.activeChatId === chat.id) await renderChatInterface(chat.id, { preserveScroll: true });
+        await renderChatList();
+      })
+    };
+  }
+
   async function confirmPendingGroupReply(msg, chat) {
     const pending = msg.pendingGroupReply;
     const speaker = await window.CharacterIdentity.chooseGroupReplySpeaker(chat, pending.name);
@@ -16,6 +33,7 @@
     );
     const resolved = {
       role: 'assistant',
+      rrOrigin: 'ai',
       type: 'text',
       senderName: member.originalName || member.name,
       senderId: member.id,
@@ -300,6 +318,12 @@
 
 
     let rawContent = msg.content;
+    const ruleConfig = chatMessageRuleConfig(chat, msg, !chat.rrPhone && msg.type === 'offline_text' ? 'offline' : 'chat');
+    const ruleMeta = {
+      messageId: msg.id ?? msg.timestamp, timestamp: msg.timestamp,
+      role: msg.role, type: msg.type, field: 'content', isGroup: !!chat.isGroup,
+      ...window.RuleViews?.meta(ruleConfig)
+    };
 
     if (msg.type === 'file_message' && window.ChatFiles) {
       bubble.classList.add('is-card-like', 'is-file-message');
@@ -323,7 +347,7 @@
       if (msg.type === 'offline_text') {
 
         const originalText = msg.content || `${msg.dialogue || ''} ${msg.description || ''}`.trim();
-        const renderedOfflineText = await applyRenderingRulesDetailed(originalText, chat.id, { messageId: msg.id ?? msg.timestamp, timestamp: msg.timestamp, role: msg.role, type: msg.type, field: 'content', isGroup: !!chat.isGroup });
+        const renderedOfflineText = await applyRenderingRulesDetailed(originalText, chat.id, ruleMeta);
         const combinedText = renderedOfflineText.content;
         if (renderedOfflineText.excluded) wrapper.hidden = true;
 
@@ -690,6 +714,7 @@
         const recipient = chat.isGroup ? window.RemarkNames.eventName(chat, msg.recipientName, msg.recipientId)
           : (isUser ? character : user);
         const orderTitle = `${sender}${recipient ? `为${recipient}` : ''}已下单`;
+        const greeting = typeof msg.greeting === 'string' ? msg.greeting.trim() : '';
 
         contentHtml = `
         <div class="waimai-card">
@@ -702,6 +727,7 @@
                 <div class="payment-box">
                     <div class="payment-label" style="font-size: 18px; font-weight: 600;">${msg.productInfo}</div>
                     <div class="amount" style="margin-top: 8px;">¥${Number(msg.amount).toFixed(2)}</div>
+                    ${greeting ? `<div class="waimai-greeting">${escapeHTML(greeting)}</div>` : ''}
                 </div>
                 <button class="waimai-details-btn">查看订单详情</button>
             </div>
@@ -963,7 +989,7 @@
       return wrapper;
     } else {
       const processedContent = String(rawContent);
-      const renderedText = await applyRenderingRulesDetailed(processedContent, chat.id, { messageId: msg.id ?? msg.timestamp, timestamp: msg.timestamp, role: msg.role, type: msg.type, field: 'content', isGroup: !!chat.isGroup });
+      const renderedText = await applyRenderingRulesDetailed(processedContent, chat.id, ruleMeta);
       const processedByRule = renderedText.content;
       if (renderedText.excluded) wrapper.hidden = true;
       if (renderedText.isHtml && processedByRule !== processedContent) {
@@ -1029,6 +1055,23 @@
                     ${contentHtml}
                 </div>
             `;
+    if (window.RuleViews && !chat.rrPhone && msg.quote?.content) {
+      // 引用显示的仍是当时的快照，来源和生效选择则跟随原消息。
+      const quoted = chat.history?.find(entry => entry.timestamp === msg.quote.timestamp);
+      const config = chatMessageRuleConfig(chat, quoted || msg.quote, 'quote', String(msg.quote.content));
+      if (!quoted) config.settings = true;
+      const target = bubble.querySelector('.quoted-content');
+      if (target) {
+        target.addEventListener('click', event => {
+          if (event.target.closest('summary, a, button')) event.stopPropagation();
+        });
+        window.RuleViews.attach(target, config);
+      }
+    }
+    if (window.RuleViews && msg.recoveredGroupText) {
+      const target = bubble.querySelector('.content');
+      if (target) window.RuleViews.attach(target, ruleConfig);
+    }
     if (msg.type === 'video_message' && window.ChatVideo) window.ChatVideo.bindCard(bubble, chat, msg);
     if (msg.type === 'file_message') window.ChatFiles?.card(bubble, msg);
     if (msg.type === 'synth_music') {
@@ -1064,6 +1107,10 @@
     contentRow.className = 'message-content-row';
     contentRow.appendChild(bubble);
     contentRow.appendChild(timestampEl);
+    if (chat.rrPhone && chat.rrSave && (!msg.type || ['text', 'offline_text', 'quote_reply'].includes(msg.type)) &&
+        (msg.type === 'offline_text' || typeof msg.content === 'string') && !STICKER_REGEX.test(msg.content || '')) {
+      window.RuleViews?.button(contentRow, ruleConfig);
+    }
     
     wrapper.appendChild(contentRow);
 

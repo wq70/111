@@ -521,6 +521,102 @@
       </div>
     </div>
   </div>
+  <dialog id="reading-memory-dialog" aria-labelledby="rm-title" aria-describedby="rm-context">
+    <form id="rm-form" autocomplete="off">
+      <header>
+        <button id="rm-back" type="button" aria-label="返回" hidden>
+          <svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
+        </button>
+        <div><h2 id="rm-title" tabindex="-1">共读记忆</h2><p id="rm-context"></p></div>
+        <button id="rm-close" type="button" aria-label="关闭共读记忆">
+          <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+        </button>
+      </header>
+      <div id="rm-body">
+        <section data-view="home" hidden>
+          <label class="rm-field">书籍<select id="rm-book"></select></label>
+          <p id="rm-progress" class="rm-note"></p>
+          <h3>记忆设置</h3>
+          <button type="button" class="rm-row" id="rm-character">角色统一设置<small></small></button>
+          <button type="button" class="rm-row" id="rm-book-settings">本书单独设置<small></small></button>
+          <p class="rm-note" id="rm-info"></p>
+          <h3>这本书的记忆</h3>
+          <button type="button" class="rm-row" id="rm-history">查看与管理记忆<small></small></button>
+          <button type="button" class="rm-row" id="rm-summary">手动总结<small></small></button>
+          <button type="button" class="rm-row" id="rm-merge">合并总结<small></small></button>
+          <h3>补充历史记忆</h3>
+          <button type="button" class="rm-row" id="rm-manual">手动填写</button>
+          <button type="button" class="rm-row" id="rm-backfill">用 AI 补充<small>指定页码</small></button>
+        </section>
+        <section data-view="settings" hidden>
+          <p class="rm-note" id="rm-scope"></p>
+          <label class="rm-switch">开启共读记忆<input type="checkbox" role="switch" id="rm-enabled"></label>
+          <p class="rm-note">开启后在本机记录看过的文字范围。共读窗口打开或最小化时的聊天也可能用于总结。结束共读请关闭窗口。关掉此开关会保留已有记忆，暂停记录和调用。</p>
+          <label class="rm-switch">日常聊天调用<input type="checkbox" role="switch" id="rm-daily"></label>
+          <p class="rm-note">同时开启两个开关后，关掉共读窗口，角色也能在聊天时自然想起读过的内容。</p>
+          <h3>自动总结</h3>
+          <label class="rm-field">何时总结
+            <select id="rm-auto">
+              <option value="off">关闭</option>
+              <option value="pages">按阅读页数</option>
+              <option value="chars">按阅读字数</option>
+              <option value="chapter">每读完一章</option>
+            </select>
+          </label>
+          <label class="rm-field" hidden><span id="rm-unit"></span><input id="rm-threshold" type="number" min="1" step="1" inputmode="numeric" required></label>
+          <p class="rm-note" id="rm-chapter-note" hidden>这本书没有可识别的章节，可选按页数或字数总结。</p>
+          <h3>大总结合并</h3>
+          <label class="rm-switch">自动合并<input type="checkbox" role="switch" id="rm-auto-merge"></label>
+          <label class="rm-field" hidden>每几份合并一次<input id="rm-count" type="number" min="2" step="1" inputmode="numeric" required></label>
+          <p class="rm-note">同一级的总结凑齐后自动合并。大总结也可以继续合并，手动填写的记忆不参与自动合并。</p>
+          <label class="rm-switch">合并后保留原记忆<input type="checkbox" role="switch" id="rm-keep"></label>
+          <p class="rm-note" id="rm-keep-note"></p>
+          <button type="button" id="rm-inherit" hidden>恢复跟随角色设置</button>
+        </section>
+        <section data-view="inherit" hidden>
+          <p>恢复后，本书将使用角色的统一设置。已经保存的共读记忆会保留。</p>
+          <p id="rm-inherit-info" class="rm-note"></p>
+        </section>
+        <section data-view="summary" hidden>
+          <p id="rm-summary-info"></p>
+          <p class="rm-note">根据共同读过的原文和实际讨论整理剧情、人物关系、伏笔和角色感受。不会附上未分享的私人笔记。</p>
+        </section>
+        <section data-view="backfill" hidden>
+          <label class="rm-field">希望怎么补充？<textarea id="rm-instruction" rows="3" placeholder="例如，帮我补充前 30 页的记忆"></textarea></label>
+          <p class="rm-note" id="rm-range-info"></p>
+          <div class="rm-range">
+            <label class="rm-field">起始页<input id="rm-from" type="number" min="1" step="1" inputmode="numeric" required></label>
+            <label class="rm-field">结束页<input id="rm-to" type="number" min="1" step="1" inputmode="numeric" required></label>
+          </div>
+          <p>请确认这些页都已读过。会参考已有记录，缺失部分用指定页码的原文补充，包含之前跳过的内容。</p>
+        </section>
+        <section data-view="history" hidden>
+          <p class="rm-note" id="rm-history-info"></p>
+          <div id="rm-entries"></div>
+        </section>
+        <section data-view="merge" hidden>
+          <p class="rm-note">请至少选两份记忆。已合并的来源不会重复参与。</p>
+          <label class="rm-switch">保留所选原记忆<input type="checkbox" role="switch" id="rm-keep-selected"></label>
+          <p class="rm-note" id="rm-merge-note"></p>
+          <div id="rm-options"></div>
+        </section>
+        <section data-view="manual entry" hidden>
+          <p id="rm-entry-info" class="rm-note"></p>
+          <label class="rm-field">记忆内容<textarea id="rm-text" rows="10" required></textarea></label>
+          <button type="button" class="rm-danger" id="rm-delete">删除这条记忆</button>
+        </section>
+        <section data-view="remove" hidden>
+          <p>确定删除这条记忆吗？删除后无法恢复。已读的书籍原文仍可供角色回忆。</p>
+          <p id="rm-excerpt" class="rm-note"></p>
+        </section>
+        <p class="rm-note" id="rm-cost" hidden>总结、合并和 AI 补充会把相关内容发给你设置的 AI 服务，可能分多次处理并产生费用。</p>
+      </div>
+      <footer>
+        <p id="rm-status" role="status" aria-live="polite"></p>
+        <button id="rm-submit" type="submit" hidden>保存</button>
+      </footer>
+    </form>
+  </dialog>
   <div id="reading-display-settings-modal" class="modal">
     <div class="modal-content" style="height:auto;max-width:360px;">
       <div class="modal-header"><span>阅读设置</span></div>

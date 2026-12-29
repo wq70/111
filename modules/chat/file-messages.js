@@ -224,6 +224,7 @@
   }
 
   async function sendSelected(chat, files) {
+    if (window.PhoneWorks?.blocked(chat.id)) return;
     if (!enabled(chat) || !files.length) return;
     if (files.length > 8) throw new Error('一次最多发送 8 个文件。');
     if (files.reduce((total, file) => total + file.size, 0) > 12 * 1024 * 1024) throw new Error('一次发送的文件总大小最多 12 MB。');

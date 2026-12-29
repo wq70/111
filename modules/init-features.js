@@ -4867,7 +4867,7 @@ ${linkedContents}
               const prefix = linkedChat.isGroup ? '[群聊]' : '[私聊]';
               linkedMemoryContext += `\n## ${prefix}"${linkedChat.name}"的记忆:\n`;
 
-              const recentHistory = linkedChat.history.slice(-memoryCount);
+              const recentHistory = await window.QzoneNotices.forHistory(linkedChat, linkedChat.history.slice(-memoryCount), chat);
               const filteredHistory = recentHistory.filter(msg => !String(msg.content).includes('已被用户删除'));
 
               if (filteredHistory.length > 0) {

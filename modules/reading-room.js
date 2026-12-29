@@ -138,6 +138,8 @@
     if (!chatId || !readingState[chatId] || !readingState[chatId].isActive) return;
 
 
+    updateReadingContextOnScroll();
+    window.ReadingMemory?.leave(chatId, readingState[chatId].activeBookId);
     document.getElementById('reading-overlay').style.display = 'none';
     document.getElementById('reading-restore-btn').style.display = 'none';
     document.getElementById('reading-window').classList.remove('minimized');
@@ -160,6 +162,20 @@
     const separator = session.isStructuredStory ? '\n\n' : '\n';
     return { ...ReadingPage.create(units, separator), number, separator };
   }
+
+  // 回忆时重新定位原文，和实际阅读页共用分页规则。不要拿整章简介、段评或私人笔记替代正文。
+  function readingLayout(book) {
+    const isStructuredStory = Boolean(book.linkedStoryId && Array.isArray(book.structuredChapters));
+    const structuredPages = isStructuredStory ? buildStructuredReadingPages(book.structuredChapters) : [];
+    const contentLines = isStructuredStory ? [] : (book.content || '').split(/\r\n?|\n/).map(line => line.replace(/ +/g, ' '));
+    const linesPerPage = 15;
+    const totalPages = Math.max(1, isStructuredStory ? structuredPages.length : Math.ceil(contentLines.length / linesPerPage));
+    return { isStructuredStory, structuredPages, contentLines, linesPerPage, totalPages };
+  }
+  window.readingBookPages = book => {
+    const layout = readingLayout(book);
+    return { ...layout, page: number => getReadingPage(layout, number) };
+  };
 
   function renderReadingRoom(chatId) {
     const session = readingState[chatId];
@@ -407,6 +423,8 @@
 
   function goToReadingPage(chatId, page) {
     const session = readingState[chatId];
+    updateReadingContextOnScroll();
+    window.ReadingMemory?.leave(chatId, session.activeBookId);
     session.currentPage = page;
     renderReadingRoom(chatId);
     return saveReadingProgress(session.activeBookId, page, chatId);
@@ -558,18 +576,12 @@
     if (state.activeChatId !== chatId || readingState[chatId] !== session || !session.isActive || session.load !== load) return;
     const latestBook = await db.readingLibrary.get(bookId);
     if (state.activeChatId !== chatId || readingState[chatId] !== session || !session.isActive || session.load !== load || !latestBook) return;
+    window.ReadingMemory?.leave(chatId, session.activeBookId);
     session.page = null;
     session.activeBookId = bookId;
     session.annotations = { notes: [], ...latestBook.readingAnnotationsByChat?.[chatId] };
     session.title = book.title;
-    session.isStructuredStory = Boolean(book.linkedStoryId && Array.isArray(book.structuredChapters));
-    session.structuredPages = session.isStructuredStory ? buildStructuredReadingPages(book.structuredChapters) : [];
-    // 处理内容换行
-    session.contentLines = (book.content || "").split(/\r\n?|\n/).map(line => line.replace(/ +/g, ' '));
-    session.totalPages = session.isStructuredStory ? session.structuredPages.length : Math.ceil(session.contentLines.length / session.linesPerPage);
-
-    // 如果总页数为0，至少设为1
-    if (session.totalPages === 0) session.totalPages = 1;
+    Object.assign(session, readingLayout(book));
 
     const pagesByChat = latestBook.currentPagesByChat;
     session.currentPage = Math.trunc(Number(pagesByChat ? pagesByChat[chatId] : latestBook.currentPage)) || 0;
@@ -858,6 +870,7 @@
   function switchReadingChat(nextChatId) {
     if (nextChatId === state.activeChatId) return;
     updateReadingContextOnScroll();
+    window.ReadingMemory?.leave(state.activeChatId, readingState[state.activeChatId]?.activeBookId);
     document.getElementById('reading-overlay').style.display = 'none';
     document.getElementById('reading-notes-modal').classList.remove('visible');
     if (!readingState[nextChatId]?.isMinimized) return;
@@ -910,6 +923,7 @@
     session.page.scrollTop = container.scrollTop;
     session.page.visible = visible;
     if (visible.length) session.page.seen = ReadingPage.mergeRanges(session.page.text, [...session.page.seen, ...visible]);
+    if (visible.length) window.ReadingMemory?.observe(chatId, session, visible);
   }
 
   function prepareReadingRequest(chatId) {
@@ -928,15 +942,19 @@
     const ranges = ReadingPage.excerpt(page.text, selection ? [selection] : observed, cutoff?.offset);
     const text = ranges.map(({ start, end }) => page.text.slice(start, end)).join('\n…\n');
     const label = selection ? '用户刚刚选中的原文' : '本次可讨论的正文';
+    const remembering = session.activeBookId && window.ReadingMemory?.config(state.chats[chatId], session.activeBookId).settings.enabled;
+    const agency = remembering
+      ? '    你可以依照自己的人设形成独立感受，自然决定是否表达。不要替用户说话、行动或编造用户的想法、态度与反应。\n' : '';
+    const allowed = remembering && !selection ? '本次提供的原文、共读记忆和用户明确谈到的内容' : '本次提供的原文和用户明确谈到的内容';
     const context = `
     - **书名**: 《${session.title || '未知书籍'}》
     - **页码**: 第 ${page.number + 1} 页
     - **${label}**: ${text ? JSON.stringify(text) : '（这次没有提供正文）'}
     # 一起读书
     你正在以自己的身份和用户共读。用读者的视角分享感想、评论或提问，保持角色人设，避免扮演书中人物或续写原作。
-${settings.spoilerPrompt === false ? '' : '    # 防剧透\n    只根据本次提供的原文和用户明确谈到的内容讨论。即使认识原作，也不要透露片段之外的剧情、人物身份、反转或结局。没有收到正文时，可以先请用户说说读到了哪里。\n'}`;
+${agency}${settings.spoilerPrompt === false ? '' : '    # 防剧透\n    只根据' + allowed + '讨论。即使认识原作，也不要透露片段之外的剧情、人物身份、反转或结局。没有收到正文时，可以先请用户说说读到了哪里。\n'}`;
     const order = lastRequestOrder = Math.max(Date.now(), lastRequestOrder + 1);
-    return { chatId, session, bookId: session.activeBookId, context, excerpt: { page: page.number, key: page.key, ranges, order } };
+    return { chatId, session, bookId: session.activeBookId, context, selected: Boolean(selection), excerpt: { page: page.number, key: page.key, ranges, order } };
   }
 
   async function saveReadingAnnotation(chatId, bookId, field, update) {

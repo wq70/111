@@ -54,7 +54,7 @@ async function executeVectorExtraction(chat, messages, updateTimestamp = false, 
     memoryTimeZone: message.memoryClock?.timeZone });
   const timeRange = `${rangeTime(messages[0])} ~ ${rangeTime(messages[messages.length - 1])}`;
   const contextNote = execution.contextCount ? `\n前${execution.contextCount}条为相邻批次的前文，仅供关联事件；不要仅因重复提供而再次生成记忆。` : '';
-  const prompt = manager.buildExtractionPrompt(chat, formattedHistory, timeRange, {}) + contextNote;
+  const prompt = manager.buildExtractionPrompt(chat, formattedHistory, timeRange, {}) + contextNote + (execution.instruction || '');
   const config = window.state.apiConfig;
   const secondary = config.secondaryProxyUrl && config.secondaryApiKey && config.secondaryModel;
   const proxyUrl = secondary ? config.secondaryProxyUrl : config.proxyUrl;
@@ -106,7 +106,9 @@ async function executeVectorExtraction(chat, messages, updateTimestamp = false, 
   const raw = typeof getGeminiResponseText === 'function' ? getGeminiResponseText(data) : (data.choices?.[0]?.message?.content || '');
   const extracted = manager.parseExtractionResult(raw).map(item => ({ ...item, ...support.resolveTime(item, messages) }));
   if (signal?.aborted) throw new Error('提取已取消');
+  if (execution.preview) return extracted;
   const checkpoint = {
+    batches: chat.memoryBatches && { ...chat.memoryBatches },
     fragments: JSON.parse(JSON.stringify(vm.fragments)), stats: { ...vm.stats }, cache: vm._retrievalCache,
     lastIndex: vm.settings.lastExtractedMsgIndex, lastKey: vm.settings.lastExtractedSourceKey,
     offset: task?.offset || 0, added: task?.added || 0, updated: task?.updated || 0, duplicates: task?.duplicates || 0
@@ -125,6 +127,9 @@ async function executeVectorExtraction(chat, messages, updateTimestamp = false, 
       vm.settings.lastExtractedSourceKey = support.sourceKey(last);
       vm.settings.extractionProgressError = '';
     }
+    if (window.MemoryRevisions) {
+      window.MemoryRevisions.trackVector(chat, task, messages, ids, checkpoint.fragments);
+    }
     if (task) {
       task.offset += execution.primaryCount || messages.length;
       task.added += ids.length;
@@ -135,6 +140,8 @@ async function executeVectorExtraction(chat, messages, updateTimestamp = false, 
     return { added: ids.length, updated: ids.updated || 0, duplicates: ids.duplicates || 0 };
   } catch (error) {
     vm.fragments = checkpoint.fragments;
+    if (checkpoint.batches) chat.memoryBatches = checkpoint.batches;
+    else delete chat.memoryBatches;
     vm.stats = checkpoint.stats;
     vm._retrievalCache = checkpoint.cache;
     vm.settings.lastExtractedMsgIndex = checkpoint.lastIndex;

@@ -22,7 +22,14 @@
             </div>
         `;
 
-      itemEl.addEventListener('click', () => playCharSong(index, playlist));
+      // 旧的网络曲目也不交给规则。仅对本地条目或已标注由本机生成的文字提供入口。
+      if (track.isLocal || track.rrOrigin === 'user' || track.rrOrigin === 'ai') {
+        charRuleField(itemEl.querySelector('.music-item-name'), char, 'music', track, 'name');
+        charRuleField(itemEl.querySelector('.music-item-artist'), char, 'music', track, 'artist', renderCharMusicScreen);
+      }
+      itemEl.addEventListener('click', event => {
+        if (!event.target.closest('summary, a, button')) playCharSong(index, playlist);
+      });
       listEl.appendChild(itemEl);
     });
   }
@@ -51,6 +58,24 @@
   }
   window.releaseCharMusicObjectUrl = releaseCharMusicObjectUrl;
 
+  // 两部手机共用播放器。切歌或从最小化恢复时，按歌单所属手机取规则。
+  function renderPhoneTrackLabels(playlist, song) {
+    const title = document.getElementById('char-music-player-title');
+    const artist = document.getElementById('char-music-artist');
+    title.textContent = song.name || song.title || '未知歌曲';
+    artist.textContent = song.artist || '未知歌手';
+    if (!window.RuleViews) return;
+    const owner = Object.values(state.chats).find(chat =>
+      chat?.myPhoneMusicPlaylist === playlist || chat?.simulatedMusicPlaylist === playlist);
+    const myPhone = owner?.myPhoneMusicPlaylist === playlist;
+    const config = {
+      phone: myPhone ? 'myphone' : 'cphone', view: 'music', item: song, chatId: owner?.id
+    };
+    // 即使换到外部歌曲也要清理上一曲的卡片，并使尚未返回的渲染结果失效。
+    window.RuleViews.attach(title, { ...config, field: myPhone ? 'title' : 'name', text: owner && (song.name || song.title) || '' });
+    window.RuleViews.attach(artist, { ...config, field: 'artist', text: owner && song.artist || '' });
+  }
+
 
   function playCharSong(songIndex, playlist) {
     const player = document.getElementById('char-audio-player');
@@ -74,8 +99,7 @@
       return;
     }
 
-    document.getElementById('char-music-player-title').textContent = songObject.name;
-    document.getElementById('char-music-artist').textContent = songObject.artist;
+    renderPhoneTrackLabels(playlist, songObject);
     document.getElementById('char-music-cover').src = songObject.cover;
 
 
@@ -114,6 +138,8 @@
 
   function restoreCharMusicPlayer() {
     const modal = document.getElementById('char-music-player-modal');
+    const song = charPlayerState.currentPlaylist[charPlayerState.currentIndex];
+    if (song) renderPhoneTrackLabels(charPlayerState.currentPlaylist, song);
     modal.classList.add('visible');
 
     document.getElementById('char-music-restore-btn').style.display = 'none';
@@ -239,7 +265,7 @@
         break;
       case 'single':
 
-        playCharSong(charPlayerState.currentPlaylist[charPlayerState.currentIndex]);
+        playCharSong(charPlayerState.currentIndex, charPlayerState.currentPlaylist);
         return;
       case 'order':
       default:

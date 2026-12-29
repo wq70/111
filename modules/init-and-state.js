@@ -487,6 +487,7 @@ if (!window.__appBootstrapStarted) {
       acc[chat.id] = chat;
       return acc;
     }, {});
+    await window.MemoryRevisions?.cleanExpired();
     const memoriesToUpdate = [];
     // 启动兼容迁移仍保持“本名优先、现名兜底”的原规则，但避免每条记忆反复扫描全部角色。
     const chatByOriginalName = new Map();

@@ -262,6 +262,7 @@ ${linkedContents}
         const currentMessageTimestamp = messageTimestamp++;
         lastResponseTimestamps.push(currentMessageTimestamp);
         const baseMessage = {
+          rrOrigin: 'ai',
           role: 'assistant',
           senderName: msgData.name,
           senderId: msgData.actorId || null,
@@ -396,6 +397,8 @@ ${linkedContents}
                 content: msgData.reply_content,
                 quote: {
                   timestamp: originalMessage.timestamp,
+                  senderId: originalMessage.role === 'user' ? 'user' : originalMessage.senderId,
+                  role: originalMessage.role, rrOrigin: originalMessage.rrOrigin, rrEdited: originalMessage.rrEdited, rrMode: originalMessage.rrMode,
                   senderName: originalMessage.senderName,
                   content: String(originalMessage.content || '').substring(0, 50)
                 }

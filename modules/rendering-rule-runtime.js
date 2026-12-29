@@ -100,7 +100,7 @@
     // 用内容所属聊天的快照，不读取当前打开的另一个角色；快照同时进入缓存键和 Worker。
     const usesAppearanceVariables = rules.some(rule => [rule.template ?? rule.replaceString, rule.options?.elseTemplate, rule.options?.candidates, rule.options?.suffix].some(source => typeof source === 'string' && /\{\{\s*(?:char_name|char_remark|user_name|user_nickname|char_avatar|user_avatar)\s*\}\}/.test(source)));
     if (usesAppearanceVariables && typeof window.getAppearanceVariables === 'function') {
-      const chat = typeof state !== 'undefined' ? state.chats?.[chatId] : null;
+      const chat = typeof state !== 'undefined' ? state.chats?.[meta.rrChatId || chatId] : null;
       meta = { ...meta, appearanceVariables: window.getAppearanceVariables(chat || null) };
     }
     const volatile = rules.some(rule => rule.options?.randomMode === 'reroll');

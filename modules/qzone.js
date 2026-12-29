@@ -102,6 +102,56 @@
 
 
 
+  // 动态、转发语和每条评论各有自己的来源。只写入规则设置，避免覆盖弹窗期间新增的评论。
+  function attachPostRules(postEl, post) {
+    const rules = window.RuleViews;
+    if (!rules) return;
+    function bind(node, item, text, view, path = '', checkComment = null) {
+      if (!node || !text || STICKER_REGEX.test(text)) return;
+      const author = view === 'comment' ? item.commenterId : item.authorId;
+      if (view === 'comment') node.addEventListener('click', event => {
+        if (event.target.closest('summary, a, button')) event.stopPropagation();
+      });
+      rules.attach(node, {
+        view, item, text, phone: 'ephone', chatId: author || 'global', settings: true,
+        role: author === 'user' ? 'user' : author ? 'assistant' : undefined,
+        save: async () => {
+          const changes = { [path + 'rrOrigin']: item.rrOrigin, [path + 'rrMode']: item.rrMode };
+          await db.transaction('rw', db.qzonePosts, async () => {
+            const fresh = await db.qzonePosts.get(post.id);
+            if (!fresh || (checkComment && !checkComment(fresh))) {
+              throw new Error('这条内容已变动，请重新打开。');
+            }
+            await db.qzonePosts.update(post.id, changes);
+          });
+        },
+        refresh: () => updateSinglePostInDOM(post.id)
+      });
+    }
+    const repost = post.type === 'repost';
+    if (repost) bind(postEl.querySelector(':scope > .post-content'), post, post.repostComment, 'post');
+    const main = repost ? post.originalPost : post;
+    const text = main.type === 'shuoshuo' ? main.content : main.publicText || main.content;
+    bind(postEl.querySelector('.post-main-content > .post-content'), main, text, 'post', repost ? 'originalPost.' : '');
+    let legacyIndex = 0;
+    for (const [index, comment] of (post.comments || []).entries()) {
+      const target = postEl.querySelector('[data-rr-comment="' + index + '"]');
+      if (typeof comment === 'string') {
+        // 旧版字符串不带作者，保持原始存储格式。旧评论的顺序独立于可删除的新版评论。
+        const n = legacyIndex++;
+        const item = post.rrLegacyComments?.['c' + n] || {};
+        bind(target, item, comment, 'comment', 'rrLegacyComments.c' + n + '.',
+          fresh => fresh.comments?.filter(value => typeof value === 'string')[n] === comment);
+      } else if (comment?.text) {
+        bind(target, comment, comment.text, 'comment', 'comments.' + index + '.', fresh => {
+          const current = fresh.comments?.[index];
+          return current && current.timestamp === comment.timestamp && current.text === comment.text &&
+            current.commenterId === comment.commenterId;
+        });
+      }
+    }
+  }
+
   async function createOrUpdatePostElement(post) {
     const existingPostContainer = document.querySelector(`.qzone-post-container[data-post-id="${post.id}"]`);
     const isUpdating = !!existingPostContainer;
@@ -246,7 +296,7 @@
           if (STICKER_REGEX.test(comment.text)) {
             innerCommentContent = `<img src="${comment.text}" class="comment-sticker" alt="sticker">`;
           } else {
-            innerCommentContent = parseMarkdown(comment.text);
+            innerCommentContent = '<span data-rr-comment="' + index + '">' + parseMarkdown(comment.text) + '</span>';
           }
 
           let commentLineHtml = '';
@@ -266,7 +316,7 @@
         } else {
 
           commentsHtml += `<div class="legacy-comment-item">
-                                            <span class="comment-text">${String(comment)}</span>
+                                            <span class="comment-text" data-rr-comment="${index}">${String(comment?.text ?? comment)}</span>
                                          </div>`;
         }
       });
@@ -327,6 +377,7 @@
                 </div>
             `;
 
+    attachPostRules(postEl, post);
     if (!isUpdating) {
       const deleteAction = document.createElement('div');
       deleteAction.className = 'qzone-post-delete-action';
@@ -502,6 +553,186 @@
 
 
 
+  // 动态通知是隐藏的聊天记录，不经过提示词模板替换。用户称呼与 {{user_nickname}} 一致。
+  function formatNotice(chat, notice, viewer = chat) {
+    const nickname = chat.settings?.myNickname || '我';
+    const { kind, postId, summary, text } = notice;
+    if (kind === 'post') {
+      return `[系统提示：${nickname}刚刚发布了一条动态(ID: ${postId})，内容摘要是：“${summary}”。${notice.instruction || '请结合人设、世界观和最近聊天内容评论。'}]`;
+    }
+
+    let owner = '';
+    if (notice.authorId === 'user') {
+      owner = `${nickname}发布的`;
+    } else if (notice.authorId && notice.authorId === viewer.id) {
+      owner = '你的';
+    } else if (notice.authorId || notice.authorName) {
+      const author = state.chats[notice.authorId];
+      const name = author ? window.CharacterIdentity.display(author.originalName, author.id) : notice.authorName;
+      if (name) owner = `${name}发布的`;
+    }
+    if (kind === 'panel') {
+      return `[系统提示：'${nickname}' 在${owner}动态(ID: ${postId}, 内容摘要: "${summary}")下发送了一个表情评论，意思是："${text}"。请你对此作出回应。]`;
+    }
+    const post = `${owner}动态“${summary}”`;
+    const action = kind === 'sticker' ? `在${post}下，发送了一个表情评论，意思是：“${text}”`
+      : kind === 'reply' ? `在${post}下，回复了'${notice.replyName}'的评论，内容是：“${text}”`
+      : `评论了${post}，内容是：“${text}”`;
+    return `[系统提示：用户'${nickname}'刚刚${action}。请你对此作出回应。]`;
+  }
+
+  function noticeMessage(chat, notice) {
+    return { role: 'system', isHidden: true, timestamp: Date.now(), qzoneNotice: notice, content: formatNotice(chat, notice) };
+  }
+
+  function commentSummary(post, panel) {
+    return (post.publicText || post.content || (panel ? '[图片动态]' : '')).substring(0, 30);
+  }
+
+  async function notifyComment(post, comment, sticker, panel = false) {
+    const kind = panel ? 'panel' : sticker ? 'sticker' : comment.replyTo ? 'reply' : 'comment';
+    const notice = {
+      kind, postId: post.id, authorId: post.authorId, authorName: post.authorOriginalName,
+      commentTimestamp: comment.timestamp, summary: commentSummary(post, panel),
+      replyName: kind === 'reply' ? window.CharacterIdentity.display(comment.replyTo, comment.replyToId) : undefined,
+      text: sticker ? sticker.name : comment.text
+    };
+    for (const id of window.CharacterIdentity.notificationIds(post, comment)) {
+      const chat = state.chats[id];
+      if (!chat || chat.isGroup) continue;
+      chat.history.push(noticeMessage(chat, notice));
+      await db.chats.put(chat);
+    }
+  }
+
+  // 只识别旧版程序写入的完整通知，不能替换用户正文、动态摘要或其他事件里的“你”。
+  function legacyNotice(content) {
+    if (typeof content !== 'string' || !content.startsWith('[系统提示：')) return null;
+    const post = content.match(/^\[系统提示：[\s\S]*?刚刚发布了一条动态\(ID: (\d+)\)，内容摘要是：“([\s\S]*)”。(请结合人设、世界观和最近聊天内容评论。|请你【结合自己的角色设定、世界观和你们的最近聊天内容】，对这条动态发表一条自然的评论。)\]$/);
+    if (post) return { kind: 'post', postId: Number(post[1]), summary: post[2], instruction: post[3] };
+    if (!content.endsWith('。请你对此作出回应。]')) return null;
+    const panel = content.match(/^\[系统提示：'([\s\S]*?)' 在你的动态\(ID: (\d+), 内容摘要: "([\s\S]{0,30})"\)下发送了一个表情评论，意思是："([\s\S]*)"。请你对此作出回应。\]$/);
+    if (panel) return { kind: 'panel', user: panel[1], postId: Number(panel[2]), summary: panel[3], text: panel[4] };
+    const match = content.match(/^\[系统提示：用户'([\s\S]*?)'刚刚(在|评论了)你的动态“([\s\S]{0,30})”(下，回复了'([\s\S]*?)'的评论，内容是|下，发送了一个表情评论，意思是|，内容是)：“([\s\S]*)”。请你对此作出回应。\]$/);
+    if (!match) return null;
+    const kind = match[2] === '评论了' ? 'comment' : match[5] !== undefined ? 'reply' : 'sticker';
+    return { kind, user: match[1], summary: match[3], replyName: match[5], text: match[6] };
+  }
+
+  function matchesComment(notice, comment, post, chat) {
+    if (!comment || typeof comment !== 'object') return false;
+    if (comment.commenterId ? comment.commenterId !== 'user' : comment.commenterName !== notice.user) return false;
+    // 除帖子作者外，只有被回复者应当收到这条通知。
+    if (post.authorId !== chat.id) {
+      if (comment.replyToId ? comment.replyToId !== chat.id : !comment.replyTo ||
+          ![chat.name, chat.originalName, ...(chat.nameHistory || [])].includes(comment.replyTo)) return false;
+    }
+    if (notice.kind === 'reply') {
+      const replyName = window.CharacterIdentity.display(comment.replyTo, comment.replyToId);
+      const previousNames = state.chats[comment.replyToId]?.nameHistory || [];
+      if (![comment.replyTo, replyName, ...previousNames].includes(notice.replyName)) return false;
+    } else if (notice.kind === 'comment' && (comment.replyTo || comment.replyToId)) return false;
+    if (notice.kind === 'panel' || notice.kind === 'sticker') {
+      return (comment.meaning || state.userStickers.find(s => s.url === comment.text)?.name) === notice.text;
+    }
+    return comment.text === notice.text;
+  }
+
+  // 旧文字通知没有动态编号。只在需要时扫描一次，逐条核对，摘要相同且无法区分时不猜作者。
+  async function recoverAuthors(chat, pending) {
+    const matches = new Map(pending.map(notice => [notice, []]));
+    const visit = post => {
+      for (const notice of pending) {
+        if (notice.postId != null && notice.postId !== post.id) continue;
+        if (commentSummary(post, notice.kind === 'panel') !== notice.summary) continue;
+        if (notice.postId == null && !post.comments?.some(comment => matchesComment(notice, comment, post, chat))) continue;
+        matches.get(notice).push({ postId: post.id, authorId: post.authorId, authorName: post.authorOriginalName });
+      }
+    };
+    try {
+      if (pending.some(notice => notice.postId == null)) {
+        await db.qzonePosts.each(visit);
+      } else {
+        const ids = [...new Set(pending.map(notice => notice.postId))];
+        for (const post of await db.qzonePosts.bulkGet(ids)) if (post) visit(post);
+      }
+    } catch (error) {
+      console.warn('旧动态通知无法核对作者，保留原内容并省略归属。', error);
+      return;
+    }
+    for (const [notice, candidates] of matches) {
+      if (candidates.length === 1) Object.assign(notice, candidates[0]);
+    }
+  }
+
+  // 只在内存中记住已经核实的身份，昵称每轮重新读取。原聊天记录不变。
+  const resolvedLegacy = new WeakMap();
+
+  function readNotice(message) {
+    if (!message?.isHidden || message.role !== 'system') return null;
+    if (message.qzoneNotice) return message.qzoneNotice;
+    const cached = resolvedLegacy.get(message);
+    return cached && cached.content === message.content ? cached.notice : legacyNotice(message.content);
+  }
+
+  async function forHistory(chat, history, viewer = chat) {
+    if (!chat || chat.isGroup) return history;
+    const notices = new Map();
+    const pending = [];
+    for (const message of history) {
+      const notice = readNotice(message);
+      if (!notice) continue;
+      if (!message.qzoneNotice && !notice.authorId && notice.kind !== 'post') {
+        // 普通评论只通知原作者，回复和表情还可能通知另一个角色。
+        if (notice.kind === 'comment') notice.authorId = chat.id;
+        else pending.push(notice);
+      }
+      notices.set(message, notice);
+    }
+    if (!notices.size) return history;
+    if (pending.length) await recoverAuthors(chat, pending);
+    return history.map(message => {
+      const notice = notices.get(message);
+      if (!notice) return message;
+      if (!message.qzoneNotice && notice.authorId) resolvedLegacy.set(message, { content: message.content, notice });
+      return { ...message, content: formatNotice(chat, notice, viewer) };
+    });
+  }
+
+  async function removeCommentNotice(post, comment) {
+    for (const id of window.CharacterIdentity.notificationIds(post, comment)) {
+      const chat = state.chats[id];
+      if (!chat) continue;
+      // 新旧记录可能同文。先找带有明确动态编号和评论时间的新通知。
+      let index = chat.history.findIndex(message => {
+        const notice = message.qzoneNotice;
+        return message.isHidden && message.role === 'system' && notice && notice.kind !== 'post' &&
+          notice.postId === post.id && notice.commentTimestamp === comment.timestamp;
+      });
+      if (index < 0) {
+        const candidates = [];
+        chat.history.forEach((message, i) => {
+          if (message.qzoneNotice || message.timestamp < comment.timestamp) return;
+          const old = readNotice(message);
+          if (!old || old.kind === 'post' || (old.postId != null && old.postId !== post.id)) return;
+          if (old.summary === commentSummary(post, old.kind === 'panel') && matchesComment(old, comment, post, chat)) {
+            candidates.push(i);
+          }
+        });
+        if (candidates.length !== 1) continue;
+        index = candidates[0];
+      }
+      chat.history.splice(index, 1);
+      await db.chats.put(chat);
+    }
+  }
+
+  function belongsToPost(message, postId) {
+    return readNotice(message)?.postId === postId;
+  }
+
+  window.QzoneNotices = { noticeMessage, notifyComment, removeCommentNotice, belongsToPost, forHistory };
+
   async function sendQzoneStickerComment(postId, sticker) {
     if (!sticker || !sticker.url) return;
 
@@ -516,6 +747,7 @@
     }
 
     const newComment = {
+      rrOrigin: 'user',
       commenterId: 'user',
       commenterName: state.qzoneSettings.nickname,
       text: sticker.url,
@@ -534,32 +766,8 @@
     closeQzoneStickerPanel();
     await renderQzonePosts();
 
-    const postSummary = (post.publicText || post.content || `[图片动态]`).substring(0, 30);
-
-
-    for (const chatId of window.CharacterIdentity.notificationIds(post, newComment)) {
-      const chat = state.chats[chatId];
-      if (!chat.isGroup) {
-        const intelligentPrompt = `[系统提示：'${state.qzoneSettings.nickname}' 在你的动态(ID: ${postId}, 内容摘要: "${postSummary}")下发送了一个表情评论，意思是："${sticker.name}"。请你对此作出回应。]`;
-
-        const historyMessage = {
-          role: 'system',
-          content: intelligentPrompt,
-          timestamp: Date.now(),
-          isHidden: true
-        };
-        chat.history.push(historyMessage);
-        await db.chats.put(chat);
-      }
-    }
-
+    await notifyComment(post, newComment, sticker, true);
   }
-
-
-
-
-
-
 
   function openRepostModal(postId) {
     repostTargetId = postId;
@@ -587,6 +795,7 @@
     }
 
     const newPost = {
+      rrOrigin: 'user',
       type: 'repost',
       timestamp: Date.now(),
       authorId: 'user',

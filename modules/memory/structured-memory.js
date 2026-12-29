@@ -125,8 +125,9 @@ class StructuredMemoryManager {
 
   // ==================== 合并逻辑 ====================
 
-  mergeEntries(chat, entries) {
+  mergeEntries(chat, entries, messages = null) {
     const mem = this.getStructuredMemory(chat);
+    const before = messages && window.MemoryRevisions?.tableRows(chat);
 
     for (const entry of entries) {
       // 默认分类用专用合并逻辑
@@ -148,6 +149,7 @@ class StructuredMemoryManager {
         }
       }
     }
+    if (before) window.MemoryRevisions.trackTable(chat, before, messages);
     return mem;
   }
 

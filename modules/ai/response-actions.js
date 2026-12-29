@@ -377,6 +377,7 @@ ${linkedContents}
         if (!await window.CharacterIdentity.prepare(chat, msgData, state.activeChatId === chat.id)) continue;
         if (window.SmsEngine && await window.SmsEngine.qqAction(chat, msgData)) continue;
         const baseMessage = {
+          rrOrigin: 'ai',
           role: 'assistant',
           senderName: msgData.name || chat.originalName,
           senderId: msgData.actorId || null,

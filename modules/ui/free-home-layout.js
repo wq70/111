@@ -191,6 +191,10 @@ window.FreeHomeLayout = (() => {
     if (!customWidget) button.type = 'button';
     button.className = `free-home-item free-home-${item.kind}`;
     button.dataset.id = item.id; button.dataset.kind = item.kind;
+    if (item.kind === 'app') {
+      button.dataset.pwKey = item.key;
+      if (item.key.startsWith('work:') && !registry.has(item.key)) button.classList.add('pw-invisible');
+    }
     if (item.kind === 'widget') button.classList.add(item.key.startsWith('custom:') ? 'free-widget-custom' : widgetTypes[item.key] ? 'free-widget-classic' : 'free-widget-legacy');
     button.style.gridColumn = `${item.x + 1} / span ${item.w}`;
     button.style.gridRow = `${item.y + 1} / span ${item.h}`;
@@ -805,5 +809,20 @@ window.FreeHomeLayout = (() => {
     bindPresets(); render();
     setInterval(() => { if (mode === 'free' && !editing) document.querySelectorAll('.free-widget-value').forEach(node => { const item = findItem(node.closest('.free-home-item')?.dataset.id)?.item; if (item) node.textContent = item.key === 'clock' ? new Date().toLocaleTimeString('zh-CN', { hour:'2-digit', minute:'2-digit' }) : new Date().toLocaleDateString('zh-CN', { month:'long', day:'numeric', weekday:'long' }); }); }, 30000);
   }
-  return { init };
+  // Keep user placement independent of the enabled state of a work.
+  function syncWorks(works) {
+    if (!root || !layout) return;
+    const visible = works.filter(w => w.enabled && !w.def.target);
+    const sig = JSON.stringify(visible.map(w => [w.id, w.def.name]));
+    if (root.dataset.pwSignature === sig) return;
+    root.dataset.pwSignature = sig;
+    for (const key of registry.keys()) if (key.startsWith('work:')) registry.delete(key);
+    for (const w of visible) {
+      const node = document.createElement('button');
+      node.onclick = () => window.PhoneWorks.run(w,window.PhoneWorks.close);
+      registry.set('work:' + w.id, {node,clickable:true,name:w.def.name,icon:'icons/app-studio.svg'});
+    }
+    if (mode === 'free') render();
+  }
+  return { init, syncWorks };
 })();

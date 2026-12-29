@@ -835,15 +835,18 @@ ${memoryContent}
 }
 
 
-async function triggerAutoSummary(chatId, force = false, customRange = null) {
+async function triggerAutoSummary(chatId, force = false, customRange = null, preview = null) {
   const chat = state.chats[chatId];
   if (!chat) return;
+  if (preview && window.GroupMemory?.independent(chat)) throw new Error('群聊的记忆方式已更改，不能重做这条总结。');
   if (window.GroupMemory?.independent(chat)) return force || customRange ? window.GroupMemory.summarize(chat, { range: customRange }) : window.GroupMemory.auto(chat);
 
   const lastSummaryTimestamp = chat.lastMemorySummaryTimestamp || 0;
   let messagesToSummarize;
 
-  if (customRange) {
+  if (preview) {
+    messagesToSummarize = preview.messages;
+  } else if (customRange) {
     // 手动总结：使用自定义范围
     const allMessages = (chat.history || []).filter(m => !m?.isHidden || (m?.role === 'system' && typeof m?.content === 'string' && m.content.includes('内心独白')));
     const startIndex = Math.max(0, customRange.start - 1);
@@ -862,7 +865,7 @@ async function triggerAutoSummary(chatId, force = false, customRange = null) {
       (chat.history || []).filter(m => Number(m?.timestamp) > lastSummaryTimestamp && (!m?.isHidden || (m?.role === 'system' && typeof m?.content === 'string' && m.content.includes('内心独白'))));
   }
 
-  if (messagesToSummarize.length < 5) {
+  if (!preview && messagesToSummarize.length < 5) {
     if (force) alert("最近的消息太少，无法进行有意义的总结。");
     return;
   }
@@ -1069,7 +1072,8 @@ ${formattedHistory}
       role: 'user',
       content: "请开始总结。"
     }]);
-    const apiTrace = globalThis.ApiCallInspector?.step(null, customRange ? '总结指定范围的对话' : force ? '手动总结对话' : '自动总结对话', { path: "记忆 → 聊天总结", chat, trigger: force || customRange ? '手动操作' : '达到自动总结条件', objects: globalThis.ApiCallInspector?.messageRange(messagesToSummarize) });
+    const action = preview ? '重新总结原对话' : customRange ? '总结指定范围的对话' : force ? '手动总结对话' : '自动总结对话';
+    const apiTrace = globalThis.ApiCallInspector?.step(null, action, { path: "记忆 → 聊天总结", chat, trigger: preview || force || customRange ? '手动操作' : '达到自动总结条件', objects: globalThis.ApiCallInspector?.messageRange(messagesToSummarize) });
     const response = isGemini ? await fetch(geminiConfig.url, { ...geminiConfig.data, apiTrace }) : await fetch(`${proxyUrl}/v1/chat/completions`, {
       apiTrace,
       method: 'POST',
@@ -1095,6 +1099,7 @@ ${formattedHistory}
     let rawContent = isGemini ? getGeminiResponseText(data) : data.choices[0].message.content;
     rawContent = rawContent.replace(/^```json\s*/, '').replace(/```$/, '').trim();
     const result = JSON.parse(rawContent);
+    if (preview) return chat.isGroup ? result.summaries?.[preview.author] : result.summary;
     if (window.GroupMemory?.independent(chat)) return; // Shared request started before switching modes.
 
 
@@ -1155,6 +1160,7 @@ ${formattedHistory}
       renderLongTermMemoryList();
     }
   } catch (error) {
+    if (preview) throw error;
     console.error("总结长期记忆时出错:", error);
     await showCustomAlert('总结失败', `操作失败: ${error.message}`);
   }

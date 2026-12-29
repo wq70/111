@@ -114,8 +114,12 @@
   }
 
   function openMyphoneScreen() {
-    renderMyPhoneCharacterSelector();
-    showScreen('myphone-selection-screen');
+    activeMyPhoneCharacterId = null;
+    applyMyPhoneWallpaper();
+    applyMyPhoneAppIcons();
+    renderMyPhoneHomeScreen();
+    showScreen('myphone-screen');
+    PhoneWorks.refresh();
   }
 
   // openCharacterGeneratorScreen 由 character-generator.js 提供
@@ -163,6 +167,7 @@
 
   function enterMyPhone(characterId) {
     activeMyPhoneCharacterId = characterId;
+    PhoneWorks.refresh();
     console.log(`已切换到角色 ${characterId} 查看我的手机`);
 
     applyMyPhoneWallpaper();
@@ -196,6 +201,7 @@
   }
 
   function openMyPhoneSettings() {
+    if (!activeMyPhoneCharacterId) return PhoneWorks.pickSettings();
     // 回显设置
     const char = state.chats[activeMyPhoneCharacterId];
     if (char) {
@@ -316,6 +322,7 @@
   }
 
   function openMyPhoneViewRecords() {
+    if (!activeMyPhoneCharacterId) return PhoneWorks.feed();
     switchToMyPhoneScreen('myphone-view-records-screen');
   }
 

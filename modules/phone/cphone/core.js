@@ -454,6 +454,51 @@
   }
 
 
+  // 两部模拟手机中的 AI 返回值只提供正文，不允许它携带单篇设置。
+  function markPhoneGenerated(records) {
+    return records.map(record => {
+      const item = { ...record, rrOrigin: 'ai' };
+      delete item.rrEdited;
+      delete item.rrMode;
+      return item;
+    });
+  }
+
+  // 只改显示。直接绑定原记录，避免将单篇设置保存到临时副本或切换后的角色。
+  function charRuleConfig(char, view, item, refresh) {
+    return {
+      phone: 'cphone', view, chatId: char.id, item,
+      save: () => db.chats.put(char),
+      refresh: () => { if (state.chats[activeCharacterId] === char) return refresh?.(); }
+    };
+  }
+
+  function charRuleField(element, char, view, item, field, refresh, text = item[field]) {
+    if (!element || !char) return;
+    window.RuleViews?.attach(element, {
+      ...charRuleConfig(char, view, item, refresh), text: text ?? '', field, settings: !!refresh
+    });
+  }
+
+  // 照片说明与购物理由在弹窗里展示。改设置时只刷新内容，不再触发一次查看记录。
+  function showCharRuleDetail(title, char, view, item, field, text, refreshList) {
+    const closed = showCustomAlert(title, '');
+    const body = document.getElementById('custom-modal-body');
+    const paint = () => {
+      const detail = document.createElement('div');
+      detail.style.whiteSpace = 'pre-wrap';
+      detail.style.textAlign = 'left';
+      detail.textContent = text;
+      body.replaceChildren(detail);
+      charRuleField(detail, char, view, item, field, () => {
+        if (detail.parentNode === body) paint();
+        return refreshList();
+      }, text);
+    };
+    paint();
+    return closed;
+  }
+
   async function renderCharAlbum() {
     const gridEl = document.getElementById('char-album-grid');
     gridEl.innerHTML = '';
@@ -477,7 +522,10 @@
 
       // 添加点击事件，查看照片详情
       item.style.cursor = 'pointer';
-      item.addEventListener('click', () => viewPhotoDetail(photo));
+      item.addEventListener('click', event => {
+        event.stopPropagation();
+        if (!event.target.closest('summary, a, button')) viewPhotoDetail(photo);
+      });
 
 
 
@@ -510,6 +558,7 @@
 
 
         item.appendChild(descriptionEl);
+        charRuleField(descriptionEl, char, 'album', photo, 'description');
       }
 
     });
@@ -518,13 +567,16 @@
   // 查看照片详情（记录窥屏）
   async function viewPhotoDetail(photo) {
     if (!activeCharacterId) return;
+    const char = state.chats[activeCharacterId];
 
     // 记录窥屏行为
     await logSingleItemViewing(activeCharacterId, 'album', photo);
 
     // 显示照片详情
     const description = photo.description || photo.caption || '这张照片没有描述';
-    await showCustomAlert('照片详情', description);
+    if (char && state.chats[activeCharacterId] === char) {
+      await showCharRuleDetail('照片详情', char, 'album', photo, 'description', description, renderCharAlbum);
+    }
   }
 
 
@@ -589,7 +641,10 @@
             </div>
         `;
 
-      entryEl.addEventListener('click', () => openCharArticle(index));
+      charRuleField(entryEl.querySelector('.title'), char, 'browser', item, 'title');
+      entryEl.addEventListener('click', event => {
+        if (!event.target.closest('summary, a, button')) openCharArticle(index);
+      });
       listEl.appendChild(entryEl);
     });
   }
@@ -638,6 +693,15 @@
                     </div>
                 `;
 
+      charRuleField(itemEl.querySelector('.product-name'), char, 'shopping', item, 'itemName', item.reason ? null : renderCharTaobao);
+      charRuleField(itemEl.querySelector('.char-product-status'), char, 'shopping', item, 'status');
+      charRuleField(itemEl.querySelector('.char-photo-description'), char, 'shopping', item, 'reason');
+      itemEl.addEventListener('click', event => {
+        event.stopPropagation();
+        if (item.reason && !event.target.closest('summary, a, button')) {
+          showCharRuleDetail('TA的想法...', char, 'shopping', item, 'reason', item.reason, renderCharTaobao);
+        }
+      });
       gridEl.appendChild(itemEl);
     });
   }
